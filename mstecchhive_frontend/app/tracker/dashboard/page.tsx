@@ -831,6 +831,7 @@ export default function EmployeeDashboard() {
     localStorage.removeItem('tracker_user');
     localStorage.removeItem('employeeToken');
     localStorage.removeItem('employee');
+    sessionStorage.removeItem('mst_permissions_prompted');
     router.push('/login');
   };
 

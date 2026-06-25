@@ -89,6 +89,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       localStorage.removeItem('tracker_user');
       localStorage.removeItem('employeeToken');
       localStorage.removeItem('employee');
+      sessionStorage.removeItem('mst_permissions_prompted');
       setUser(null);
     }
   };

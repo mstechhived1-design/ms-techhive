@@ -98,7 +98,7 @@ export default function UnifiedLoginPage() {
         }
         
         // If employee has admin role, redirect to admin dashboard, else to tracker dashboard
-        if (res.data && res.data.role === 'admin') {
+        if (res.data && (res.data as any).role === 'admin') {
           // Sync token as admin token as well
           if (res.token) {
             localStorage.setItem('token', res.token);

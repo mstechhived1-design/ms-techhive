@@ -28,7 +28,6 @@ export default function UnifiedLoginPage() {
     }
   }, [router]);
 
-  const [portal, setPortal] = useState<'employee' | 'admin'>('employee');
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -73,26 +72,49 @@ export default function UnifiedLoginPage() {
 
     setIsLoading(true);
     try {
-      if (portal === 'admin') {
+      // 1. Try admin login first
+      let adminSuccess = false;
+      try {
         await adminLogin(formData);
-        toast.success('Admin Logged In', 'Redirecting to admin dashboard...');
+        adminSuccess = true;
+      } catch (adminErr: any) {
+        // If it's a database timeout, we might still want to try employee login as backup,
+        // but if it's 401 Unauthorized, we proceed to employee login.
+        console.warn('Admin authentication returned error, trying employee backend...', adminErr);
+      }
+
+      if (adminSuccess) {
+        toast.success('Access Granted', 'Redirecting to dashboard...');
         router.push('/dashboard');
-      } else {
-        const res = await employeeAuthService.login(formData);
-        if (res.success) {
-          // Double store to support both employee dashboard and tracker dashboard tokens
-          if (res.token) {
-            localStorage.setItem('tracker_token', res.token);
-            localStorage.setItem('tracker_user', JSON.stringify(res.data));
-          }
-          toast.success('Employee Logged In', 'Redirecting to employee dashboard...');
-          router.push('/tracker/dashboard');
-        } else {
-          setError((res as any).error || 'Login failed. Please check your credentials.');
+        return;
+      }
+
+      // 2. Try employee login fallback
+      const res = await employeeAuthService.login(formData);
+      if (res.success) {
+        if (res.token) {
+          localStorage.setItem('tracker_token', res.token);
+          localStorage.setItem('tracker_user', JSON.stringify(res.data));
         }
+        
+        // If employee has admin role, redirect to admin dashboard, else to tracker dashboard
+        if (res.data && res.data.role === 'admin') {
+          // Sync token as admin token as well
+          if (res.token) {
+            localStorage.setItem('token', res.token);
+            localStorage.setItem('user', JSON.stringify(res.data));
+          }
+          toast.success('Access Granted', 'Redirecting to admin dashboard...');
+          router.push('/dashboard');
+        } else {
+          toast.success('Access Granted', 'Redirecting to tracker dashboard...');
+          router.push('/tracker/dashboard');
+        }
+      } else {
+        setError((res as any).error || 'Invalid credentials');
       }
     } catch (err: any) {
-      setError(err.message || 'Login failed. Please check your credentials.');
+      setError(err.message || 'Invalid credentials');
     } finally {
       setIsLoading(false);
     }
@@ -114,41 +136,8 @@ export default function UnifiedLoginPage() {
       >
         <div className="bg-zinc-900/50 border border-yellow-500/20 rounded-3xl shadow-2xl p-6 sm:p-8 md:p-10 backdrop-blur-sm">
           {/* Header */}
-          <div className="text-center mb-6">
+          <div className="text-center mb-8">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-yellow-500 mb-1">MS Tech Hive</h1>
-            <p className="text-xs text-zinc-400 uppercase tracking-widest font-semibold">Unified Portal Access</p>
-          </div>
-
-          {/* Portal Switch Tabs */}
-          <div className="flex bg-zinc-800/80 p-1.5 rounded-2xl mb-8 border border-zinc-700/30">
-            <button
-              type="button"
-              onClick={() => {
-                setPortal('employee');
-                setError('');
-              }}
-              className={`flex-1 py-2.5 text-sm font-bold rounded-xl transition-all duration-200 ${
-                portal === 'employee'
-                  ? 'bg-yellow-500 text-black shadow-md'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              Employee Portal
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPortal('admin');
-                setError('');
-              }}
-              className={`flex-1 py-2.5 text-sm font-bold rounded-xl transition-all duration-200 ${
-                portal === 'admin'
-                  ? 'bg-yellow-500 text-black shadow-md'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              Admin Portal
-            </button>
           </div>
 
           {/* Form */}
@@ -171,7 +160,7 @@ export default function UnifiedLoginPage() {
                 value={formData.email}
                 onChange={handleChange}
                 error={errors.email}
-                placeholder={portal === 'admin' ? "admin@mstechhive.com" : "employee@mstechhive.com"}
+                placeholder="your@email.com"
                 required
                 className="bg-zinc-800 border-zinc-700 text-white placeholder-zinc-500 focus:border-yellow-500 focus:ring-1 focus:ring-yellow-500"
               />
@@ -185,7 +174,7 @@ export default function UnifiedLoginPage() {
                 value={formData.password}
                 onChange={handleChange}
                 error={errors.password}
-                placeholder="Enter your password"
+                placeholder="Enter password"
                 showPasswordToggle={true}
                 required
                 className="bg-zinc-800 border-zinc-700 text-white placeholder-zinc-500 focus:border-yellow-500 focus:ring-1 focus:ring-yellow-500"
@@ -198,14 +187,14 @@ export default function UnifiedLoginPage() {
               className="w-full py-3.5 bg-yellow-500 text-black rounded-2xl font-bold text-base uppercase tracking-wider transition-all duration-200 hover:bg-yellow-400 active:scale-[0.98] disabled:opacity-50"
               isLoading={isLoading}
             >
-              {isLoading ? 'Signing In...' : portal === 'admin' ? 'Sign In as Admin' : 'Sign In as Employee'}
+              {isLoading ? 'Signing In...' : 'Sign In'}
             </Button>
           </form>
 
           {/* Links Footer */}
           <div className="mt-6 text-center flex flex-col gap-2">
             <Link
-              href={portal === 'admin' ? "/forgot-password" : "/employee/forgot-password"}
+              href="/employee/forgot-password"
               className="text-xs font-semibold text-zinc-400 hover:text-yellow-500 transition-colors"
             >
               Forgot Password?

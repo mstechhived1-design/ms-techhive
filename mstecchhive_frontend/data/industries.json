@@ -1,0 +1,184 @@
+[
+  {
+    "id": "hospital",
+    "title": "Hospital",
+    "icon": "Hospital",
+    "image": "/images/hospital.png",
+    "description": "Streamline patient management, appointments, and medical records with automated workflows.",
+    "color": "#3B82F6",
+    "features": [
+      "Patient Registration",
+      "Appointment Scheduling",
+      "Medical Records",
+      "Billing & Insurance"
+    ]
+  },
+  {
+    "id": "school",
+    "title": "School",
+    "icon": "GraduationCap",
+    "image": "/images/school.png",
+    "description": "Automate attendance tracking, parent communication, and administrative tasks.",
+    "color": "#10B981",
+    "features": [
+      "Attendance Tracking",
+      "Performance Analytics",
+      "Parent Communication",
+      "Fee Management"
+    ]
+  },
+  {
+    "id": "college",
+    "title": "College",
+    "icon": "University",
+    "image": "/images/college.png",
+    "description": "Comprehensive admission management, analytics dashboards, and student portals.",
+    "color": "#8B5CF6",
+    "features": [
+      "Admission Management",
+      "Student Portals",
+      "Course Scheduling",
+      "Degree Tracking"
+    ]
+  },
+  {
+    "id": "restaurant",
+    "title": "Restaurant",
+    "icon": "Utensils",
+    "image": "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&q=80&w=2000",
+    "description": "Optimize order management, billing systems, and table tracking operations.",
+    "color": "#F59E0B",
+    "features": [
+      "POS Integration",
+      "Inventory Management",
+      "Recipe Costing",
+      "Table Booking"
+    ]
+  },
+  {
+    "id": "office",
+    "title": "Office",
+    "icon": "Building2",
+    "image": "/images/office.png",
+    "description": "Transform HR processes and automate daily administrative workflows.",
+    "color": "#6B7280",
+    "features": [
+      "Attendance/Payroll",
+      "Asset Management",
+      "Document Workflow",
+      "Task Tracking"
+    ]
+  },
+  {
+    "id": "retail",
+    "title": "Retail Shop",
+    "icon": "Store",
+    "image": "https://images.unsplash.com/photo-1555529669-e69e7aa0ba9a?auto=format&fit=crop&q=80&w=2000",
+    "description": "Manage inventory, point-of-sale systems, and customer relationships efficiently.",
+    "color": "#EC4899",
+    "features": [
+      "Stock Management",
+      "Sales Analytics",
+      "Customer Loyalty",
+      "Vendor Portals"
+    ]
+  },
+  {
+    "id": "construction",
+    "title": "Construction",
+    "icon": "HardHat",
+    "image": "https://plus.unsplash.com/premium_photo-1681691757922-6d8b206abedc?q=80&w=2000&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
+    "description": "Track projects, manage worker schedules, and monitor progress in real-time.",
+    "color": "#EF4444",
+    "features": [
+      "Project Tracking",
+      "Worker Management",
+      "Progress Monitoring",
+      "Resource Planning"
+    ]
+  },
+  {
+    "id": "logistics",
+    "title": "Logistics",
+    "icon": "Truck",
+    "image": "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&q=80&w=2000",
+    "description": "Optimize fleet management, route planning, and delivery tracking systems.",
+    "color": "#06B6D4",
+    "features": [
+      "Fleet Management",
+      "Route Optimization",
+      "Delivery Tracking",
+      "Warehouse Management"
+    ]
+  },
+  {
+    "id": "it-company",
+    "title": "IT Company",
+    "icon": "Laptop",
+    "image": "/images/IT.png",
+    "description": "Enhance project management with dashboards and client communication portals.",
+    "color": "#312E81",
+    "features": [
+      "Project Dashboards",
+      "Client Portals",
+      "Team Collaboration",
+      "Resource Management"
+    ]
+  },
+  {
+    "id": "ecommerce",
+    "title": "E-commerce",
+    "icon": "ShoppingBag",
+    "image": "/images/e-commerce.png",
+    "description": "Integrate CRM systems, chatbots, and comprehensive analytics platforms.",
+    "color": "#F97316",
+    "features": [
+      "Customer CRM",
+      "AI Chatbots",
+      "Sales Analytics",
+      "Order Management"
+    ]
+  },
+  {
+    "id": "pharmacy",
+    "title": "Pharmacy",
+    "icon": "Pills",
+    "image": "/images/pharma_shop.png",
+    "description": "Manage inventory, prescriptions, and billing efficiently.",
+    "color": "#10B981",
+    "features": [
+      "Inventory Management",
+      "Prescription Tracking",
+      "Billing System",
+      "Supplier Management"
+    ]
+  },
+  {
+    "id": "clinic",
+    "title": "Clinic",
+    "icon": "Stethoscope",
+    "image": "/images/clinic.png",
+    "description": "Streamline patient communication, appointments, and medical records.",
+    "color": "#14B8A6",
+    "features": [
+      "Appointment Scheduling",
+      "Patient Records",
+      "Prescription Management",
+      "Billing & Insurance"
+    ]
+  },
+  {
+    "id": "lab",
+    "title": "Laboratory",
+    "icon": "Microscope",
+    "image": "https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&q=80&w=2000",
+    "description": "Streamline sample tracking, lab reports, and result management.",
+    "color": "#0EA5E9",
+    "features": [
+      "Sample Tracking",
+      "Lab Reports",
+      "Quality Control",
+      "Result Management"
+    ]
+  }
+]

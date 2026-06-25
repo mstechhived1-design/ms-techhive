@@ -1,0 +1,95 @@
+import jwt from 'jsonwebtoken';
+import Employee from '../models/Employee.js';
+
+// Protect routes for employees
+export const protect = async (req, res, next) => {
+  let token;
+
+  if (
+    req.headers.authorization &&
+    req.headers.authorization.startsWith('Bearer')
+  ) {
+    token = req.headers.authorization.split(' ')[1];
+  }
+
+  if (!token) {
+    return res.status(401).json({
+      success: false,
+      error: 'Not authorized to access this route',
+    });
+  }
+
+  try {
+    // Verify token
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    // Support Main Admin from MSTechHive
+    if (!decoded.type || decoded.type !== 'employee') {
+      const User = (await import('../models/User.js')).default;
+      const user = await User.findById(decoded.id);
+      
+      if (user && user.role === 'admin') {
+        let emp = await Employee.findOne({ email: user.email });
+        if (!emp) {
+          const empId = await Employee.getNextEmpId();
+          const nameParts = user.name.split(' ');
+          emp = await Employee.create({
+            empId,
+            firstName: nameParts[0],
+            lastName: nameParts[1] || 'Admin',
+            email: user.email,
+            password: 'SystemGeneratedPassword123!',
+            position: 'System Administrator',
+            role: 'admin',
+            createdBy: user._id
+          });
+        }
+        req.employee = emp;
+        return next();
+      }
+
+      return res.status(401).json({
+        success: false,
+        error: 'Invalid token type',
+      });
+    }
+
+    req.employee = await Employee.findById(decoded.id);
+
+    if (!req.employee) {
+      return res.status(401).json({
+        success: false,
+        error: 'Employee not found',
+      });
+    }
+
+    next();
+  } catch (err) {
+    return res.status(401).json({
+      success: false,
+      error: 'Not authorized to access this route',
+    });
+  }
+};
+
+// Grant access to specific roles within Employee model
+export const authorizeEmployeeRole = (...roles) => {
+  return (req, res, next) => {
+    if (!req.employee) {
+      return res.status(401).json({
+        success: false,
+        error: 'Not authorized',
+      });
+    }
+    
+    const empRole = req.employee.role || 'employee';
+    if (!roles.includes(empRole)) {
+      return res.status(403).json({
+        success: false,
+        error: `Role ${empRole} is not authorized to access this route`,
+      });
+    }
+    next();
+  };
+};
+

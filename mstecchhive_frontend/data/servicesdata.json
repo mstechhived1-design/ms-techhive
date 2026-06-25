@@ -1,0 +1,757 @@
+[
+  {
+    "slug": "web-development",
+    "title": "Web Development",
+    "category": "devHosting",
+    "shortDesc": "Custom enterprise-grade web applications and platforms.",
+    "longDesc": "We build scalable, high-performance web applications tailored to your specific business logic. From complex dashboards to custom e-commerce engines, our development team ensures your digital backbone is secure, fast, and future-proof.",
+    "image": "/images/services/web-development.png",
+    "imagePrompt": "A highly modern, sleek digital workstation with glowing code on multiple curved monitors, cinematic lighting, 8k resolution, tech-focused aesthetic, gold and deep blue accents",
+    "features": [
+      {
+        "title": "Scalable Architecture",
+        "desc": "Built to handle growth with ease using modern cloud solutions."
+      },
+      {
+        "title": "Security First",
+        "desc": "Industry-standard encryption and security protocols for data protection."
+      },
+      {
+        "title": "Performance Optimized",
+        "desc": "Lightning fast load times and optimized core web vitals."
+      }
+    ],
+    "process": [
+      {
+        "step": "01",
+        "name": "Strategic Discovery",
+        "desc": "Aligning technical requirements with your long-term business strategy and competitive landscape."
+      },
+      {
+        "step": "02",
+        "name": "System Architecture",
+        "desc": "Designing a scalable technical blueprint focusing on modularity and future-proofing."
+      },
+      {
+        "step": "03",
+        "name": "Agile Development",
+        "desc": "Incremental sprints with continuous integration and stakeholder feedback loops."
+      },
+      {
+        "step": "04",
+        "name": "Launch & Evolution",
+        "desc": "Seamless deployment followed by data-driven iterations to ensure sustained ROI."
+      }
+    ]
+  },
+  {
+    "slug": "web-designing",
+    "title": "Web Designing",
+    "category": "designBranding",
+    "shortDesc": "Modern, responsive websites that convert visitors into customers.",
+    "longDesc": "Design is more than just looks; it's about how it works. We create intuitive user experiences that guide your visitors effortlessly toward conversion, ensuring your brand looks premium on every device.",
+    "image": "/images/services/web-designing.png",
+    "imagePrompt": "A beautiful, minimalist web interface design floating in a holographic space, clean typography, vibrant gradients, glassmorphism elements, soft shadows, 8k, elegant UI/UX design showcase",
+    "features": [
+      {
+        "title": "Responsive Design",
+        "desc": "Flawless experience on mobile, tablet, and desktop."
+      },
+      {
+        "title": "UX Research",
+        "desc": "Data-driven design decisions based on user behavior patterns."
+      },
+      {
+        "title": "Modern Aesthetics",
+        "desc": "Cutting-edge visual trends that keep your brand ahead of the curve."
+      }
+    ],
+    "process": [
+      {
+        "step": "01",
+        "name": "Wireframing",
+        "desc": "Structuring the user journey and layout of your site."
+      },
+      {
+        "step": "02",
+        "name": "Visual Design",
+        "desc": "Applying brand colors, typography, and imagery."
+      },
+      {
+        "step": "03",
+        "name": "Prototyping",
+        "desc": "Interactive mockups to test the feel of the site."
+      }
+    ]
+  },
+  {
+    "slug": "whatsapp-crm-automation",
+    "title": "WhatsApp CRM Automation",
+    "category": "automation",
+    "shortDesc": "Automate customer interactions through WhatsApp.",
+    "longDesc": "Meet your customers where they are. Our WhatsApp automation solutions integrate directly with your CRM, allowing for automated lead handling, instant support, and personalized marketing at scale.",
+    "image": "/images/services/whatsapp-crm-automation.png",
+    "imagePrompt": "A futuristic glowing smartphone displaying 3D floating message bubbles and abstract neural network connections, digital automation concept, gold light trails, dark background, premium tech",
+    "features": [
+      {
+        "title": "Automated Replies",
+        "desc": "Instant responses to common queries 24/7."
+      },
+      {
+        "title": "CRM Integration",
+        "desc": "Sync every conversation with your existing lead management tools."
+      },
+      {
+        "title": "Broadcast Campaigns",
+        "desc": "Reach thousands of customers personally with high open rates."
+      }
+    ],
+    "process": [
+      {
+        "step": "01",
+        "name": "Integration",
+        "desc": "Connecting WhatsApp API with your backend systems."
+      },
+      {
+        "step": "02",
+        "name": "Bot Training",
+        "desc": "Structuring the conversational flows and AI logic."
+      },
+      {
+        "step": "03",
+        "name": "Launching",
+        "desc": "Activating the automated sequences for your audience."
+      }
+    ]
+  },
+  {
+    "slug": "graphic-designing",
+    "title": "Graphic Designing",
+    "category": "designBranding",
+    "shortDesc": "Creative visual solutions for all your branding needs.",
+    "longDesc": "Transform your brand identity with stunning graphics that capture attention and communicate your message effectively. Our graphic design services cover everything from logos to marketing materials, ensuring visual consistency across all touchpoints.",
+    "image": "/images/services/graphic-designing.png",
+    "imagePrompt": "A vibrant digital canvas with floating design elements, colorful palettes, creative tools scattered around, artistic workspace with glowing screens, inspirational design studio atmosphere",
+    "features": [
+      {
+        "title": "Brand Identity",
+        "desc": "Complete logo and brand guideline development."
+      },
+      {
+        "title": "Marketing Materials",
+        "desc": "Eye-catching brochures, flyers, and promotional graphics."
+      },
+      {
+        "title": "Digital Assets",
+        "desc": "Social media graphics, banners, and web-ready images."
+      }
+    ],
+    "process": [
+      {
+        "step": "01",
+        "name": "Concept Development",
+        "desc": "Brainstorming and sketching initial design concepts."
+      },
+      {
+        "step": "02",
+        "name": "Design Creation",
+        "desc": "Crafting the visuals using professional design software."
+      },
+      {
+        "step": "03",
+        "name": "Refinement",
+        "desc": "Incorporating feedback and finalizing the designs."
+      }
+    ]
+  },
+  {
+    "slug": "branding-visual-identity",
+    "title": "Branding & Visual Identity",
+    "category": "designBranding",
+    "shortDesc": "Complete brand identity packages that make you stand out.",
+    "longDesc": "Build a cohesive brand that resonates with your audience. We develop comprehensive visual identity systems including logos, color palettes, typography, and brand guidelines that create lasting impressions and build brand loyalty.",
+    "image": "/images/services/branding-visual-identity.png",
+    "imagePrompt": "An elegant brand identity presentation with logo variations, color swatches, typography samples, and brand elements arranged on a premium desk, sophisticated lighting, professional branding showcase",
+    "features": [
+      {
+        "title": "Logo Design",
+        "desc": "Unique, memorable logos that represent your brand essence."
+      },
+      {
+        "title": "Brand Guidelines",
+        "desc": "Comprehensive style guides for consistent brand application."
+      },
+      {
+        "title": "Color & Typography",
+        "desc": "Carefully selected palettes and fonts that enhance your brand."
+      }
+    ],
+    "process": [
+      {
+        "step": "01",
+        "name": "Brand Discovery",
+        "desc": "Understanding your brand values, mission, and target audience."
+      },
+      {
+        "step": "02",
+        "name": "Identity Creation",
+        "desc": "Developing logos, colors, and typography systems."
+      },
+      {
+        "step": "03",
+        "name": "Implementation",
+        "desc": "Creating brand guidelines and application examples."
+      }
+    ]
+  },
+  {
+    "slug": "seo",
+    "title": "SEO",
+    "category": "marketingAds",
+    "shortDesc": "Boost your search rankings and organic traffic.",
+    "longDesc": "Dominate search engine results with our comprehensive SEO strategies. We optimize your website's technical foundation, content, and backlink profile to increase visibility, drive qualified traffic, and improve conversion rates.",
+    "image": "https://images.unsplash.com/photo-1571721795195-a2ca2d3370a9?auto=format&fit=crop&q=80&w=1000",
+    "imagePrompt": "A dynamic search engine results page with rising graph lines, optimization tools, keyword analysis charts, digital marketing dashboard with glowing metrics, professional SEO workspace",
+    "features": [
+      {
+        "title": "Technical SEO",
+        "desc": "Optimizing site speed, mobile-friendliness, and crawlability."
+      },
+      {
+        "title": "Content Strategy",
+        "desc": "Creating SEO-optimized content that ranks and converts."
+      },
+      {
+        "title": "Link Building",
+        "desc": "Developing high-quality backlinks to boost domain authority."
+      }
+    ],
+    "process": [
+      {
+        "step": "01",
+        "name": "Strategic Growth Audit",
+        "desc": "Analyzing your current market authority and defining target keyword clusters with the highest ROI potential."
+      },
+      {
+        "step": "02",
+        "name": "Technical Optimization",
+        "desc": "Ensuring your core web vitals and site architecture are perfectly tuned for search engine algorithms."
+      },
+      {
+        "step": "03",
+        "name": "Content Authority Burst",
+        "desc": "Producing high-value, E-E-A-T compliant content that builds topical authority in your niche."
+      },
+      {
+        "step": "04",
+        "name": "Scale & Sustain",
+        "desc": "Continuous monitoring and strategic link-building to maintain and improve top-tier rankings."
+      }
+    ]
+  },
+  {
+    "slug": "social-media-marketing",
+    "title": "Social Media Marketing",
+    "category": "marketingAds",
+    "shortDesc": "Engage your audience across all social platforms.",
+    "longDesc": "Build meaningful connections with your audience through strategic social media marketing. We create engaging content, manage campaigns, and analyze performance to grow your brand's social presence and drive business results.",
+    "image": "https://images.unsplash.com/photo-1611162618071-b39a2ec055fb?auto=format&fit=crop&q=80&w=1000",
+    "imagePrompt": "A vibrant social media dashboard with multiple platform icons, engagement metrics, content calendar, creative posts floating in digital space, dynamic social marketing visualization",
+    "features": [
+      {
+        "title": "Content Creation",
+        "desc": "Engaging posts, stories, and reels that resonate with your audience."
+      },
+      {
+        "title": "Community Management",
+        "desc": "Active engagement and relationship building with followers."
+      },
+      {
+        "title": "Paid Advertising",
+        "desc": "Targeted campaigns that maximize reach and conversions."
+      }
+    ],
+    "process": [
+      {
+        "step": "01",
+        "name": "Strategy Planning",
+        "desc": "Defining goals, target audience, and platform selection."
+      },
+      {
+        "step": "02",
+        "name": "Content Planning",
+        "desc": "Creating a content calendar and posting schedule."
+      },
+      {
+        "step": "03",
+        "name": "Execution",
+        "desc": "Publishing content and running advertising campaigns."
+      },
+      {
+        "step": "04",
+        "name": "Analysis",
+        "desc": "Measuring performance and optimizing strategies."
+      }
+    ]
+  },
+  {
+    "slug": "ai-powered-ad-generator",
+    "title": "AI-Powered Ad Generator",
+    "category": "marketingAds",
+    "shortDesc": "Create high-converting ads with artificial intelligence.",
+    "longDesc": "Leverage the power of AI to generate compelling advertisements that convert. Our intelligent system analyzes market trends, consumer behavior, and performance data to create ads that resonate and drive results across all platforms.",
+    "image": "https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&q=80&w=1000",
+    "imagePrompt": "A futuristic AI interface with neural networks generating advertisement concepts, holographic ad previews, machine learning algorithms visualized, intelligent marketing technology showcase",
+    "features": [
+      {
+        "title": "Smart Copywriting",
+        "desc": "AI-generated ad copy that's persuasive and on-brand."
+      },
+      {
+        "title": "Visual Creation",
+        "desc": "Automated design generation for eye-catching visuals."
+      },
+      {
+        "title": "Performance Optimization",
+        "desc": "AI-driven A/B testing and optimization recommendations."
+      }
+    ],
+    "process": [
+      {
+        "step": "01",
+        "name": "Data Input",
+        "desc": "Providing brand information and campaign objectives."
+      },
+      {
+        "step": "02",
+        "name": "AI Generation",
+        "desc": "Using algorithms to create ad variations."
+      },
+      {
+        "step": "03",
+        "name": "Testing & Refinement",
+        "desc": "A/B testing and optimizing based on performance data."
+      }
+    ]
+  },
+  {
+    "slug": "no-code-landing-page-builder",
+    "title": "No-Code Landing Page Builder",
+    "category": "marketingAds",
+    "shortDesc": "Build professional landing pages without coding.",
+    "longDesc": "Create high-converting landing pages quickly and easily with our intuitive no-code builder. Perfect for marketing campaigns, product launches, and lead generation, with drag-and-drop functionality and professional templates.",
+    "image": "https://images.unsplash.com/photo-1559028012-481c04fa702d?auto=format&fit=crop&q=80&w=1000",
+    "imagePrompt": "A sleek no-code interface with drag-and-drop elements, landing page templates, visual builder tools, professional website creation platform, intuitive design workspace",
+    "features": [
+      {
+        "title": "Drag & Drop Builder",
+        "desc": "Easy-to-use interface for building pages without coding skills."
+      },
+      {
+        "title": "Professional Templates",
+        "desc": "Pre-designed templates optimized for conversions."
+      },
+      {
+        "title": "Mobile Optimization",
+        "desc": "Responsive designs that look great on all devices."
+      }
+    ],
+    "process": [
+      {
+        "step": "01",
+        "name": "Strategic Planning",
+        "desc": "Analyzing conversion goals, target demographics, and brand positioning to create a high-impact strategy."
+      },
+      {
+        "step": "02",
+        "name": "Structure & Wireframing",
+        "desc": "Designing the visual hierarchy and user journey for maximum conversion efficiency without writing code."
+      },
+      {
+        "step": "03",
+        "name": "Visual Composition",
+        "desc": "Applying advanced brand aesthetics using our visual engine to deliver premium, responsive designs."
+      },
+      {
+        "step": "04",
+        "name": "Conversion Optimization",
+        "desc": "Finalizing triggers, tracking, and A/B testing parameters for peak performance from day one."
+      }
+    ]
+  },
+  {
+    "slug": "lead-nurturing-workflow",
+    "title": "Lead Nurturing Workflow",
+    "category": "automation",
+    "shortDesc": "Convert leads into customers with automated sequences.",
+    "longDesc": "Transform prospects into loyal customers with intelligent lead nurturing workflows. Our automated sequences deliver personalized content, follow-ups, and offers at the right time to guide leads through your sales funnel.",
+    "image": "https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&q=80&w=1000",
+    "imagePrompt": "A flowing automation workflow diagram with lead progression stages, email sequences, CRM integration points, conversion funnel visualization, automated marketing process",
+    "features": [
+      {
+        "title": "Personalized Sequences",
+        "desc": "Tailored email and content flows based on lead behavior."
+      },
+      {
+        "title": "Multi-Channel Automation",
+        "desc": "Coordinated messaging across email, SMS, and social media."
+      },
+      {
+        "title": "Lead Scoring",
+        "desc": "Intelligent scoring to identify and prioritize hot leads."
+      }
+    ],
+    "process": [
+      {
+        "step": "01",
+        "name": "Lead Capture",
+        "desc": "Setting up forms and landing pages to collect lead data."
+      },
+      {
+        "step": "02",
+        "name": "Segmentation",
+        "desc": "Categorizing leads based on interests and behavior."
+      },
+      {
+        "step": "03",
+        "name": "Automation Setup",
+        "desc": "Creating workflows and triggers for automated nurturing."
+      }
+    ]
+  },
+  {
+    "slug": "social-media-content-automation",
+    "title": "Social Media Content Automation",
+    "category": "automation",
+    "shortDesc": "Schedule and automate your social media presence.",
+    "longDesc": "Maintain a consistent and engaging social media presence with automated content scheduling and posting. Our tools help you plan, create, and distribute content across multiple platforms efficiently and effectively.",
+    "image": "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&q=80&w=1000",
+    "imagePrompt": "An automated content calendar with scheduled posts, social media feeds, AI content generation, calendar grids with media assets, streamlined social automation dashboard",
+    "features": [
+      {
+        "title": "Content Scheduling",
+        "desc": "Plan and schedule posts for optimal engagement times."
+      },
+      {
+        "title": "Multi-Platform Posting",
+        "desc": "Simultaneous publishing across all your social channels."
+      },
+      {
+        "title": "Performance Analytics",
+        "desc": "Track engagement and optimize content strategy."
+      }
+    ],
+    "process": [
+      {
+        "step": "01",
+        "name": "Strategy Planning",
+        "desc": "Defining content themes, posting frequency, and platforms."
+      },
+      {
+        "step": "02",
+        "name": "Content Creation",
+        "desc": "Developing or curating content for the automation queue."
+      },
+      {
+        "step": "03",
+        "name": "Automation Setup",
+        "desc": "Configuring scheduling and posting parameters."
+      }
+    ]
+  },
+  {
+    "slug": "campaign-performance-dashboards",
+    "title": "Campaign Performance Dashboards",
+    "category": "analytics",
+    "shortDesc": "Real-time insights into your marketing campaigns.",
+    "longDesc": "Make data-driven decisions with comprehensive campaign performance dashboards. Track KPIs, monitor ROI, and gain actionable insights across all your marketing channels in one centralized, real-time view.",
+    "image": "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&q=80&w=1000",
+    "imagePrompt": "A sophisticated analytics dashboard with charts, graphs, KPI metrics, campaign performance data, real-time visualizations, professional business intelligence interface",
+    "features": [
+      {
+        "title": "Real-Time Monitoring",
+        "desc": "Live updates on campaign performance and metrics."
+      },
+      {
+        "title": "Customizable Views",
+        "desc": "Tailored dashboards for different user roles and needs."
+      },
+      {
+        "title": "ROI Tracking",
+        "desc": "Clear visibility into campaign profitability and efficiency."
+      }
+    ],
+    "process": [
+      {
+        "step": "01",
+        "name": "Data Integration",
+        "desc": "Connecting all marketing platforms and data sources."
+      },
+      {
+        "step": "02",
+        "name": "Dashboard Design",
+        "desc": "Creating intuitive layouts and visualizations."
+      },
+      {
+        "step": "03",
+        "name": "Implementation",
+        "desc": "Setting up automated data flows and alerts."
+      }
+    ]
+  },
+  {
+    "slug": "client-portal-billing-tools",
+    "title": "Client Portal & Billing Tools",
+    "category": "analytics",
+    "shortDesc": "Streamlined client management and billing solutions.",
+    "longDesc": "Enhance client relationships with a comprehensive portal for project management, communication, and billing. Provide clients with transparent access to project progress, invoices, and support resources.",
+    "image": "https://images.unsplash.com/photo-1554224155-6726b3ff858f?auto=format&fit=crop&q=80&w=1000",
+    "imagePrompt": "A professional client portal interface with project timelines, invoice management, communication tools, dashboard views, streamlined client relationship management",
+    "features": [
+      {
+        "title": "Project Tracking",
+        "desc": "Real-time updates on project status and milestones."
+      },
+      {
+        "title": "Invoice Management",
+        "desc": "Automated invoicing and payment processing."
+      },
+      {
+        "title": "Communication Hub",
+        "desc": "Centralized messaging and file sharing with clients."
+      }
+    ],
+    "process": [
+      {
+        "step": "01",
+        "name": "Requirements Gathering",
+        "desc": "Understanding client needs and portal requirements."
+      },
+      {
+        "step": "02",
+        "name": "Portal Development",
+        "desc": "Building the custom portal with required features."
+      },
+      {
+        "step": "03",
+        "name": "Integration & Testing",
+        "desc": "Connecting with existing systems and thorough testing."
+      }
+    ]
+  },
+  {
+    "slug": "mobile-app-development",
+    "title": "Mobile App Development",
+    "category": "devHosting",
+    "shortDesc": "Native and cross-platform mobile applications.",
+    "longDesc": "Create powerful mobile experiences that engage users and drive business growth. We develop native iOS and Android apps, as well as cross-platform solutions using modern frameworks for maximum reach and efficiency.",
+    "image": "https://images.unsplash.com/photo-1512941937669-90a1b58e7e9c?auto=format&fit=crop&q=80&w=1000",
+    "imagePrompt": "A sleek mobile device displaying app interfaces, development tools, code snippets, app store screenshots, modern mobile development workspace with glowing screens",
+    "features": [
+      {
+        "title": "Native Performance",
+        "desc": "Optimized apps that leverage device capabilities fully."
+      },
+      {
+        "title": "Cross-Platform",
+        "desc": "Single codebase for iOS and Android deployment."
+      },
+      {
+        "title": "User-Centric Design",
+        "desc": "Intuitive interfaces that enhance user engagement."
+      }
+    ],
+    "process": [
+      {
+        "step": "01",
+        "name": "Concept & Planning",
+        "desc": "Defining app requirements and technical specifications."
+      },
+      {
+        "step": "02",
+        "name": "UI/UX Design",
+        "desc": "Creating wireframes and interactive prototypes."
+      },
+      {
+        "step": "03",
+        "name": "Development",
+        "desc": "Coding the app with regular testing and iterations."
+      },
+      {
+        "step": "04",
+        "name": "Launch",
+        "desc": "App store submission and post-launch support."
+      }
+    ]
+  },
+  {
+    "slug": "domain-hosting",
+    "title": "Domain Hosting",
+    "category": "devHosting",
+    "shortDesc": "Reliable hosting solutions for your websites.",
+    "longDesc": "Ensure your website is always accessible with our robust hosting solutions. From shared hosting to dedicated servers, we provide scalable, secure, and high-performance hosting that grows with your business.",
+    "image": "https://images.unsplash.com/photo-1600267204091-5c1ab8b10c02?auto=format&fit=crop&q=80&w=1000",
+    "imagePrompt": "A secure server room with glowing servers, network cables, uptime monitors, cloud infrastructure visualization, professional hosting facility with advanced technology",
+    "features": [
+      {
+        "title": "99.9% Uptime",
+        "desc": "Reliable hosting with minimal downtime guarantees."
+      },
+      {
+        "title": "Scalable Resources",
+        "desc": "Flexible plans that adapt to your traffic needs."
+      },
+      {
+        "title": "Security Features",
+        "desc": "Advanced protection against threats and data breaches."
+      }
+    ],
+    "process": [
+      {
+        "step": "01",
+        "name": "Assessment",
+        "desc": "Evaluating your website requirements and traffic patterns."
+      },
+      {
+        "step": "02",
+        "name": "Plan Selection",
+        "desc": "Choosing the appropriate hosting solution."
+      },
+      {
+        "step": "03",
+        "name": "Migration & Setup",
+        "desc": "Transferring your site and configuring the environment."
+      }
+    ]
+  },
+  {
+    "slug": "custom-integrations",
+    "title": "Custom Integrations",
+    "category": "devHosting",
+    "shortDesc": "Connect your tools and automate workflows.",
+    "longDesc": "Seamlessly connect your business tools and automate complex workflows with custom integrations. We build APIs, webhooks, and middleware solutions that eliminate data silos and streamline operations.",
+    "image": "https://images.unsplash.com/photo-1551434678-e076c223a692?auto=format&fit=crop&q=80&w=1000",
+    "imagePrompt": "A network of interconnected digital tools and platforms, API connections, data flow visualizations, integration hubs, automated workflow diagrams, connected business ecosystem",
+    "features": [
+      {
+        "title": "API Development",
+        "desc": "Custom APIs for seamless data exchange between systems."
+      },
+      {
+        "title": "Third-Party Integrations",
+        "desc": "Connections with popular business tools and platforms."
+      },
+      {
+        "title": "Workflow Automation",
+        "desc": "Automated processes that reduce manual work and errors."
+      }
+    ],
+    "process": [
+      {
+        "step": "01",
+        "name": "Infrastructural Audit",
+        "desc": "A strategic deep-dive into your existing software stack and data flow bottlenecks."
+      },
+      {
+        "step": "02",
+        "name": "Strategic Architecture",
+        "desc": "Designing custom bridge solutions and middleware logic to ensure seamless data oxygenation across platforms."
+      },
+      {
+        "step": "03",
+        "name": "API Implementation",
+        "desc": "Rigorous development of secure, high-performance webhooks and custom API connectors."
+      },
+      {
+        "step": "04",
+        "name": "Testing & Scaling",
+        "desc": "End-to-end stress testing followed by a strategic rollout and monitoring phase."
+      }
+    ]
+  },
+  {
+    "slug": "interactive-product-demos",
+    "title": "Interactive Product Demos",
+    "category": "onboarding",
+    "shortDesc": "Engaging demos that showcase your product's value.",
+    "longDesc": "Create compelling interactive product demonstrations that educate and convert prospects. Our demos combine storytelling, interactivity, and data visualization to effectively communicate your product's benefits and features.",
+    "image": "https://images.unsplash.com/photo-1557426272-fc759fdf7a8d?auto=format&fit=crop&q=80&w=1000",
+    "imagePrompt": "An interactive product demo interface with animated features, user interaction elements, product walkthroughs, engaging presentation tools, dynamic demonstration platform",
+    "features": [
+      {
+        "title": "Interactive Elements",
+        "desc": "Clickable features and scenarios that engage users."
+      },
+      {
+        "title": "Custom Storytelling",
+        "desc": "Narratives that highlight key benefits and use cases."
+      },
+      {
+        "title": "Analytics Integration",
+        "desc": "Track user engagement and demo effectiveness."
+      }
+    ],
+    "process": [
+      {
+        "step": "01",
+        "name": "Content Planning",
+        "desc": "Defining demo objectives and key messages."
+      },
+      {
+        "step": "02",
+        "name": "Design & Development",
+        "desc": "Creating interactive elements and animations."
+      },
+      {
+        "step": "03",
+        "name": "Testing & Optimization",
+        "desc": "Refining the demo based on user feedback."
+      }
+    ]
+  },
+  {
+    "slug": "strategic-business-planning",
+    "title": "Strategic Business Planning",
+    "category": "analytics",
+    "shortDesc": "Long-term digital roadmaps for sustainable growth.",
+    "longDesc": "Success isn't accidental. Our strategic planning service provides you with a comprehensive 12-24 month digital roadmap, aligning your technology investments with your business's core objectives and market opportunities.",
+    "image": "https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&q=80&w=1000",
+    "imagePrompt": "A professional team in a modern glass-walled board room discussing a complex strategic roadmap projected on a screen, sophisticated business environment, morning light",
+    "features": [
+      {
+        "title": "Market Resonance",
+        "desc": "In-depth analysis of competitors and market gaps."
+      },
+      {
+        "title": "Tech Stack Audit",
+        "desc": "Evaluating your current technology for future-readiness."
+      },
+      {
+        "title": "Growth Roadmapping",
+        "desc": "Clear, actionable milestones for your digital evolution."
+      }
+    ],
+    "process": [
+      {
+        "step": "01",
+        "name": "Ecosystem Analysis",
+        "desc": "A holistic review of your current business model, tech stack, and market position."
+      },
+      {
+        "step": "02",
+        "name": "Strategic Visioning",
+        "desc": "Defining key North Star metrics and defining the future-state of your digital brand."
+      },
+      {
+        "step": "03",
+        "name": "Tactical Roadmapping",
+        "desc": "Breaking down the vision into high-impact, achievable quarterly objectives."
+      },
+      {
+        "step": "04",
+        "name": "Execution Framework",
+        "desc": "Establishing the governance and resource allocation needed for sustained success."
+      }
+    ]
+  }
+]

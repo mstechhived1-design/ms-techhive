@@ -195,15 +195,18 @@ class ApiClient implements IApiClient {
           this.lastRequestTime = Date.now();
         })
         .catch((error: unknown) => {
-          const axiosError = error as AxiosError;
-          // If rate limited, set cooldown (don't reject remaining requests - let them wait)
-          if (axiosError.response?.status === 429 || 
-              axiosError.message?.toLowerCase().includes('too many requests') ||
-              (axiosError.response?.data as any)?.error?.toLowerCase().includes('too many requests')) {
-            this.setRateLimited();
-            // Don't reject remaining requests - they will wait in queue and be processed after cooldown
+          if (axios.isAxiosError(error)) {
+            // If rate limited, set cooldown (don't reject remaining requests - let them wait)
+            if (error.response?.status === 429 || 
+                error.message?.toLowerCase().includes('too many requests') ||
+                (error.response?.data as any)?.error?.toLowerCase().includes('too many requests')) {
+              this.setRateLimited();
+            }
+            request.reject(this.handleError(error));
+          } else {
+            // Already handled error or standard error
+            request.reject(error as Error);
           }
-          request.reject(this.handleError(axiosError));
         })
         .finally(() => {
           this.activeRequests--;
@@ -375,8 +378,14 @@ class ApiClient implements IApiClient {
         }
       }
       
-      // Log error details in development (but skip 404s as they're often expected)
-      if (env.isDevelopment && typeof window !== 'undefined' && statusCode !== 404) {
+      // Log error details in development (but skip 404s and expected 401 login/auth failures as they are handled by fallback)
+      const isExpectedAuthFailure = statusCode === 401 && (
+        error.config?.url?.includes('/login') || 
+        error.config?.url?.includes('/auth/me') || 
+        error.config?.url?.includes('/auth/get-me')
+      );
+      
+      if (env.isDevelopment && typeof window !== 'undefined' && statusCode !== 404 && !isExpectedAuthFailure) {
         try {
           // Safely serialize error data
           const serializedData = errorData && typeof errorData === 'object' 

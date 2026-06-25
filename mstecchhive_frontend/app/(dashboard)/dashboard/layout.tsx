@@ -32,6 +32,7 @@ import { NotificationPrompt } from '@/components/ui/NotificationPrompt';
 import { NotificationPanel, NotificationBell } from '@/components/ui/NotificationPanel';
 import { NotificationProvider, useNotifications } from '@/contexts/NotificationContext';
 import { useSocket } from '@/contexts/SocketContext';
+import { usePermissions } from '@/hooks/usePermissions';
 
 const navItems = [
   { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
@@ -55,6 +56,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 }
 
 function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
+  usePermissions();
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();

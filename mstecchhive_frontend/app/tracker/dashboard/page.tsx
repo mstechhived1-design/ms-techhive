@@ -13,6 +13,7 @@ import { EmployeeProfileView } from '@/components/employee/EmployeeProfileView';
 import { NotificationPrompt } from '@/components/ui/NotificationPrompt';
 import { NotificationPanel, NotificationBell } from '@/components/ui/NotificationPanel';
 import { NotificationProvider, useNotifications } from '@/contexts/NotificationContext';
+import { usePermissions } from '@/hooks/usePermissions';
 
 import CustomToast from '@/components/ui/CustomToast';
 import { Paperclip, Send, Loader2, ArrowLeft, SmilePlus, MoreVertical, Pencil, Trash2, Copy, Download, Check, CheckCheck, X, FileText, FileSpreadsheet, Image as ImageIcon, File } from 'lucide-react';
@@ -360,6 +361,7 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses }: AttendanceC
 }
 
 export default function EmployeeDashboard() {
+  usePermissions();
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -446,47 +448,54 @@ export default function EmployeeDashboard() {
     fetchLeaves(token);
     fetchWorkStatuses(token);
 
-    // Initialize Socket.io
-    const backendUrl = getApiUrl().replace(/\/api$/, '');
-    const newSocket = io(backendUrl);
-    setSocket(newSocket);
+    // Initialize Socket.io — only on localhost (Vercel serverless doesn't support WebSockets)
+    const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+    const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1';
+    let newSocket: Socket | null = null;
 
-    newSocket.on('connect', () => {
-      newSocket.emit('employee:join', parsedUser._id);
-    });
+    if (isLocalhost) {
+      const backendUrl = getApiUrl().replace(/\/api$/, '');
+      newSocket = io(backendUrl, {
+        transports: ['polling', 'websocket'],
+        reconnectionAttempts: 3,
+        timeout: 8000,
+      });
+      setSocket(newSocket);
 
-    newSocket.on('newMessage', (msg: any) => {
-      setMessages(prev => { if (prev.find((m: any) => m._id === msg._id)) return prev; return [...prev, msg]; });
-      setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 80);
+      newSocket.on('connect', () => {
+        newSocket!.emit('employee:join', parsedUser._id);
+      });
 
-      // Trigger browser notification if allowed and message is from another user
-      if ('Notification' in window && Notification.permission === 'granted') {
-        if (document.hidden || msg.senderId !== parsedUser._id) {
-          new Notification(`New message from ${msg.senderName || 'Colleague'}`, {
-            body: msg.content || 'Sent an attachment',
+      newSocket.on('newMessage', (msg: any) => {
+        setMessages(prev => { if (prev.find((m: any) => m._id === msg._id)) return prev; return [...prev, msg]; });
+        setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 80);
+
+        if ('Notification' in window && Notification.permission === 'granted') {
+          if (document.hidden || msg.senderId !== parsedUser._id) {
+            new Notification(`New message from ${msg.senderName || 'Colleague'}`, {
+              body: msg.content || 'Sent an attachment',
+              icon: '/logo/tortoise.svg'
+            });
+          }
+        }
+      });
+      newSocket.on('messageEdited', (updated: any) => { setMessages(prev => prev.map((m: any) => m._id === updated._id ? updated : m)); });
+      newSocket.on('messageDeleted', ({ id, isDeleted }: any) => { setMessages(prev => prev.map((m: any) => m._id === id ? { ...m, isDeleted, content: '', fileUrls: [] } : m)); });
+      newSocket.on('messageReacted', (updated: any) => { setMessages(prev => prev.map((m: any) => m._id === updated._id ? updated : m)); });
+
+      newSocket.on('newTask', () => {
+        fetchTasks(token);
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification('New Task Assigned', {
+            body: 'A new task has been assigned to you.',
             icon: '/logo/tortoise.svg'
           });
         }
-      }
-    });
-    newSocket.on('messageEdited', (updated: any) => { setMessages(prev => prev.map((m: any) => m._id === updated._id ? updated : m)); });
-    newSocket.on('messageDeleted', ({ id, isDeleted }: any) => { setMessages(prev => prev.map((m: any) => m._id === id ? { ...m, isDeleted, content: '', fileUrls: [] } : m)); });
-    newSocket.on('messageReacted', (updated: any) => { setMessages(prev => prev.map((m: any) => m._id === updated._id ? updated : m)); });
-
-    newSocket.on('newTask', () => {
-      fetchTasks(token);
-
-      // Trigger browser notification if allowed
-      if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification('New Task Assigned', {
-          body: 'A new task has been assigned to you.',
-          icon: '/logo/tortoise.svg'
-        });
-      }
-    });
+      });
+    }
 
     return () => {
-      newSocket.close();
+      if (newSocket) newSocket.close();
     };
   }, [router]);
 
@@ -816,8 +825,12 @@ export default function EmployeeDashboard() {
 
   const handleConfirmLogout = () => {
     setShowLogoutConfirm(false);
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
     localStorage.removeItem('tracker_token');
     localStorage.removeItem('tracker_user');
+    localStorage.removeItem('employeeToken');
+    localStorage.removeItem('employee');
     router.push('/login');
   };
 

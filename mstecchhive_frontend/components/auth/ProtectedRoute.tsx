@@ -14,7 +14,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
 
   useEffect(() => {
     if (!loading && !isAuthenticated) {
-      router.push('/mstechhive/login');
+      router.push('/login');
     }
   }, [isAuthenticated, loading, router]);
 

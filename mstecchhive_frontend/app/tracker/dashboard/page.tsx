@@ -82,13 +82,14 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses }: AttendanceC
   }
 
   const getDayDetails = (date: Date) => {
-    const dateStr = date.toISOString().split('T')[0];
     const localDateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
-    // Find attendance
+    // Find attendance - Compare local year, month, date to avoid timezone shift issues
     const att = allAttendance.find(a => {
-      const aDate = new Date(a.date).toISOString().split('T')[0];
-      return aDate === dateStr;
+      const aDateObj = new Date(a.date);
+      return aDateObj.getFullYear() === date.getFullYear() &&
+             aDateObj.getMonth() === date.getMonth() &&
+             aDateObj.getDate() === date.getDate();
     });
 
     // Find leave
@@ -101,10 +102,12 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses }: AttendanceC
       return date >= start && date <= end;
     });
 
-    // Find work progress
+    // Find work progress - Compare local year, month, date
     const ws = workStatuses.find(w => {
-      const wDate = new Date(w.date).toISOString().split('T')[0];
-      return wDate === dateStr;
+      const wDateObj = new Date(w.date);
+      return wDateObj.getFullYear() === date.getFullYear() &&
+             wDateObj.getMonth() === date.getMonth() &&
+             wDateObj.getDate() === date.getDate();
     });
 
     const isSunday = date.getDay() === 0;
@@ -193,8 +196,13 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses }: AttendanceC
               } else if (details.attendance) {
                 const progress = details.workStatus?.workProgressPercent || 0;
                 const isPaid = progress >= 35;
+                const isCheckedInOnly = details.attendance.checkInTime && !details.attendance.checkOutTime;
                 
-                if (isPaid) {
+                if (isCheckedInOnly) {
+                  cellClass = "bg-emerald-950/30 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-900/30";
+                  statusText = "Checked-in";
+                  dotColor = "bg-emerald-500";
+                } else if (isPaid) {
                   cellClass = "bg-emerald-950/30 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-900/30";
                   statusText = "Present";
                   dotColor = "bg-emerald-500";
@@ -268,8 +276,8 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses }: AttendanceC
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
                     <span className="text-xs text-zinc-500">Attendance</span>
-                    <span className="text-xs bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-md font-semibold">
-                      Present
+                    <span className={`text-xs px-2 py-0.5 rounded-md font-semibold ${selectedDay.attendance.checkInTime && !selectedDay.attendance.checkOutTime ? 'bg-blue-500/20 text-blue-400' : 'bg-emerald-500/20 text-emerald-400'}`}>
+                      {selectedDay.attendance.checkInTime && !selectedDay.attendance.checkOutTime ? 'Checked-in' : 'Present'}
                     </span>
                   </div>
 
@@ -338,7 +346,7 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses }: AttendanceC
             <div className="grid grid-cols-2 gap-2 text-[10px] text-zinc-400">
               <div className="flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-md bg-emerald-500/20 border border-emerald-500/30"></span>
-                <span>Present (&ge;35%)</span>
+                <span>Present (&ge;35%) / Checked-in</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-md bg-amber-500/20 border border-amber-500/30"></span>
@@ -430,6 +438,45 @@ export default function EmployeeDashboard() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const router = useRouter();
   const [isCameraOn, setIsCameraOn] = useState(false);
+
+  // Check-in location tracking
+  const [isFetchingLocation, setIsFetchingLocation] = useState(false);
+  const [checkInLocationFetched, setCheckInLocationFetched] = useState(false);
+  const [checkInLocationError, setCheckInLocationError] = useState('');
+  const [checkInAddress, setCheckInAddress] = useState('');
+  const [checkInLat, setCheckInLat] = useState<number | null>(null);
+  const [checkInLon, setCheckInLon] = useState<number | null>(null);
+
+  const fetchLocationForCheckIn = async () => {
+    setIsFetchingLocation(true);
+    setCheckInLocationError('');
+    setCheckInLocationFetched(false);
+    try {
+      const pos = await getPosition();
+      setCheckInLat(pos.coords.latitude);
+      setCheckInLon(pos.coords.longitude);
+      
+      let addressStr = '';
+      try {
+        const geoRes = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${pos.coords.latitude}&lon=${pos.coords.longitude}&format=json`, {
+          headers: { 'Accept-Language': 'en-US,en;q=0.9' }
+        });
+        const geoData = await geoRes.json();
+        if (geoData && geoData.display_name) {
+          addressStr = geoData.display_name;
+        }
+      } catch (err) {
+        console.warn('Reverse geocoding failed', err);
+      }
+      setCheckInAddress(addressStr);
+      setCheckInLocationFetched(true);
+    } catch (err: any) {
+      console.error('Error fetching location: ', err);
+      setCheckInLocationError('Location permissions are required to check in. Please enable location access in your browser settings.');
+    } finally {
+      setIsFetchingLocation(false);
+    }
+  };
 
   useEffect(() => {
     const userData = localStorage.getItem('tracker_user');
@@ -617,25 +664,32 @@ export default function EmployeeDashboard() {
       const blob = await new Promise<Blob | null>((resolve) => canvasRef.current?.toBlob(resolve, 'image/jpeg'));
       if (!blob) throw new Error('Failed to capture image');
 
-      const pos = await getPosition();
-      
-      let addressStr = '';
-      try {
-        const geoRes = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${pos.coords.latitude}&lon=${pos.coords.longitude}&format=json`, {
-          headers: { 'Accept-Language': 'en-US,en;q=0.9' }
-        });
-        const geoData = await geoRes.json();
-        if (geoData && geoData.display_name) {
-          addressStr = geoData.display_name;
+      let currentLat = checkInLat;
+      let currentLon = checkInLon;
+      let addressStr = checkInAddress;
+
+      if (currentLat === null || currentLon === null) {
+        const pos = await getPosition();
+        currentLat = pos.coords.latitude;
+        currentLon = pos.coords.longitude;
+        
+        try {
+          const geoRes = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${currentLat}&lon=${currentLon}&format=json`, {
+            headers: { 'Accept-Language': 'en-US,en;q=0.9' }
+          });
+          const geoData = await geoRes.json();
+          if (geoData && geoData.display_name) {
+            addressStr = geoData.display_name;
+          }
+        } catch (err) {
+          console.warn('Reverse geocoding failed', err);
         }
-      } catch (err) {
-        console.warn('Reverse geocoding failed', err);
       }
       
       const formData = new FormData();
       formData.append('photo', blob, 'checkin.jpg');
-      formData.append('latitude', pos.coords.latitude.toString());
-      formData.append('longitude', pos.coords.longitude.toString());
+      formData.append('latitude', currentLat.toString());
+      formData.append('longitude', currentLon.toString());
       if (addressStr) {
         formData.append('address', addressStr);
       }
@@ -947,14 +1001,39 @@ export default function EmployeeDashboard() {
                     <>
                       <div className="relative w-full aspect-video bg-black rounded-lg overflow-hidden mb-4 border border-zinc-800 flex items-center justify-center">
                         {!isCameraOn ? (
-                          <button onClick={() => { setIsCameraOn(true); setTimeout(startCamera, 100); }} className="bg-zinc-800 text-white px-4 py-2 rounded font-medium border border-zinc-700 hover:bg-zinc-700">Turn On Camera</button>
+                          <button onClick={() => { setIsCameraOn(true); setTimeout(startCamera, 100); fetchLocationForCheckIn(); }} className="bg-zinc-800 text-white px-4 py-2 rounded font-medium border border-zinc-700 hover:bg-zinc-700">Turn On Camera</button>
                         ) : (
                           <video ref={videoRef} autoPlay playsInline muted className="absolute inset-0 w-full h-full object-cover" />
                         )}
                         <canvas ref={canvasRef} className="hidden" />
                       </div>
+                      {isCameraOn && (
+                        <div className="w-full mb-4 text-xs">
+                          {isFetchingLocation && (
+                            <div className="text-zinc-400 animate-pulse flex items-center gap-1.5 py-1">
+                              <span className="inline-block w-2 h-2 rounded-full bg-yellow-500 animate-ping"></span>
+                              Fetching location coordinates...
+                            </div>
+                          )}
+                          {checkInLocationFetched && (
+                            <div className="text-emerald-500 font-semibold bg-emerald-500/10 border border-emerald-500/20 p-2.5 rounded-lg">
+                              ✓ Location fetched successfully
+                              {checkInAddress && (
+                                <div className="text-[10px] text-zinc-300 font-normal mt-1 leading-relaxed">
+                                  {checkInAddress}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          {checkInLocationError && (
+                            <div className="text-rose-500 font-semibold bg-rose-500/10 border border-rose-500/20 p-2.5 rounded-lg">
+                              ❌ {checkInLocationError}
+                            </div>
+                          )}
+                        </div>
+                      )}
                       <div className="flex gap-4 w-full">
-                        <button onClick={handleCheckIn} disabled={loading} className="flex-1 bg-yellow-500 text-black py-2 rounded-md font-semibold hover:bg-yellow-400 disabled:opacity-50">{loading ? 'Processing...' : 'Check-In'}</button>
+                        <button onClick={handleCheckIn} disabled={loading || isFetchingLocation} className="flex-1 bg-yellow-500 text-black py-2 rounded-md font-semibold hover:bg-yellow-400 disabled:opacity-50">{loading ? 'Processing...' : 'Check-In'}</button>
                       </div>
                     </>
                   );

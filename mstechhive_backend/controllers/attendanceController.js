@@ -129,7 +129,10 @@ export const checkIn = asyncHandler(async (req, res, next) => {
     req.io.emit('attendanceTaken', {
       employeeName: `${fullEmployee?.firstName || employee.firstName} ${fullEmployee?.lastName || employee.lastName}`,
       time: new Date(),
-      status: 'Check-In'
+      status: 'Check-In',
+      date: new Date(),
+      location: address || (latitude ? `${latitude}, ${longitude}` : 'Not Available'),
+      shiftName: fullEmployee?.shift?.name || 'No Shift'
     });
   }
 
@@ -173,11 +176,16 @@ export const checkOut = asyncHandler(async (req, res, next) => {
 
   // Emit socket event for real-time notification to admin
   if (req.io) {
-    const fullEmployee = await Employee.findById(employee._id);
+    const fullEmployee = await Employee.findById(employee._id).populate('shift');
     req.io.emit('attendanceTaken', {
       employeeName: `${fullEmployee?.firstName || employee.firstName} ${fullEmployee?.lastName || employee.lastName}`,
       time: new Date(),
-      status: 'Check-Out'
+      status: 'Check-Out',
+      checkInTime: attendance.checkInTime,
+      checkOutTime,
+      date: new Date(),
+      location: attendance.location?.address || (attendance.location?.latitude ? `${attendance.location.latitude}, ${attendance.location.longitude}` : 'Not Available'),
+      shiftName: fullEmployee?.shift?.name || 'No Shift'
     });
   }
 
@@ -210,7 +218,16 @@ export const getHistory = asyncHandler(async (req, res, next) => {
     query.date = { $gte: startDate, $lte: endDate };
   }
 
-  const history = await Attendance.find(query).sort({ date: -1 }).populate('employeeId', 'firstName lastName empId');
+  const history = await Attendance.find(query)
+    .sort({ date: -1 })
+    .populate({
+      path: 'employeeId',
+      select: 'firstName lastName empId shift',
+      populate: {
+        path: 'shift',
+        select: 'name startTime endTime'
+      }
+    });
 
   res.status(200).json({
     success: true,

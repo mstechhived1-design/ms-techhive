@@ -101,6 +101,32 @@ export default function AdminCompanyDetails({ token, backendUrl }: AdminCompanyD
     }
   };
 
+  const handleUseCurrentLocation = () => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const lat = position.coords.latitude.toFixed(6);
+          const lng = position.coords.longitude.toFixed(6);
+          setFormData(prev => {
+            const updated = { ...prev, latitude: lat.toString(), longitude: lng.toString() };
+            localStorage.setItem('adminCompanyDetailsDraft', JSON.stringify(updated));
+            return updated;
+          });
+          setMessage('Successfully set coordinates to your current device location.');
+          setIsError(false);
+        },
+        (error) => {
+          setMessage('Failed to get current location: ' + error.message);
+          setIsError(true);
+        },
+        { enableHighAccuracy: true }
+      );
+    } else {
+      setMessage('Geolocation is not supported by your browser.');
+      setIsError(true);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -190,19 +216,22 @@ export default function AdminCompanyDetails({ token, backendUrl }: AdminCompanyD
         <div className="flex flex-col md:flex-row items-end gap-4 mb-4">
           <div className="flex-1">
             <label className="block text-sm font-medium text-zinc-400 mb-1">Latitude</label>
-            <input type="text" name="latitude" value={formData.latitude} readOnly className="w-full px-4 py-2 bg-zinc-800/50 border border-zinc-700 rounded-lg text-zinc-500 cursor-not-allowed" />
+            <input type="text" name="latitude" value={formData.latitude} onChange={handleChange} className="w-full px-4 py-2 bg-zinc-800 border border-zinc-700 rounded-lg text-white" />
           </div>
           <div className="flex-1">
             <label className="block text-sm font-medium text-zinc-400 mb-1">Longitude</label>
-            <input type="text" name="longitude" value={formData.longitude} readOnly className="w-full px-4 py-2 bg-zinc-800/50 border border-zinc-700 rounded-lg text-zinc-500 cursor-not-allowed" />
+            <input type="text" name="longitude" value={formData.longitude} onChange={handleChange} className="w-full px-4 py-2 bg-zinc-800 border border-zinc-700 rounded-lg text-white" />
           </div>
           <div className="flex-1">
             <label className="block text-sm font-medium text-zinc-400 mb-1">Allowed Distance (meters)</label>
             <input type="number" name="maxDistance" value={formData.maxDistance} onChange={handleChange} className="w-full px-4 py-2 bg-zinc-800 border border-zinc-700 rounded-lg text-white" />
           </div>
-          <div>
+          <div className="flex gap-2">
             <button type="button" onClick={handleGetCoordinates} className="px-4 py-2 bg-zinc-800 border border-zinc-700 text-yellow-500 font-semibold rounded-lg hover:bg-zinc-700 transition-colors whitespace-nowrap">
               Show Coordinates
+            </button>
+            <button type="button" onClick={handleUseCurrentLocation} className="px-4 py-2 bg-zinc-800 border border-zinc-700 text-emerald-400 font-semibold rounded-lg hover:bg-zinc-700 transition-colors whitespace-nowrap">
+              Use Current Location
             </button>
           </div>
         </div>

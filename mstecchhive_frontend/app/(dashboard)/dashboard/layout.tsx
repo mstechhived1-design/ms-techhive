@@ -117,12 +117,44 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
       }
     };
 
+    const handleAttendanceTaken = (data?: any) => {
+      if (!data) return;
+      const isCheckIn = data.status === 'Check-In';
+      const timeStr = new Date(data.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const checkInStr = data.checkInTime ? new Date(data.checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      const checkOutStr = data.checkOutTime ? new Date(data.checkOutTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      const dateStr = new Date(data.date).toLocaleDateString();
+
+      let msg = '';
+      if (isCheckIn) {
+        msg = `${data.employeeName} checked in at ${timeStr} on ${dateStr}. Shift: ${data.shiftName || 'No Shift'}. Location: ${data.location || 'Not Available'}`;
+      } else {
+        msg = `${data.employeeName} checked out at ${timeStr} (Checked in: ${checkInStr}) on ${dateStr}. Shift: ${data.shiftName || 'No Shift'}. Location: ${data.location || 'Not Available'}`;
+      }
+
+      addNotification({
+        title: `Attendance: ${data.status}`,
+        message: msg,
+        type: 'info',
+        senderName: data.employeeName || 'Employee',
+      });
+
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(`Attendance: ${data.status}`, {
+          body: msg,
+          icon: '/logo/tortoise.svg'
+        });
+      }
+    };
+
     socket.on('application:new', handleNewApplication);
     socket.on('contact:new', handleNewContact);
+    socket.on('attendanceTaken', handleAttendanceTaken);
 
     return () => {
       socket.off('application:new', handleNewApplication);
       socket.off('contact:new', handleNewContact);
+      socket.off('attendanceTaken', handleAttendanceTaken);
     };
   }, [socket, addNotification]);
 

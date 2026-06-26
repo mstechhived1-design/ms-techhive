@@ -22,6 +22,7 @@ export default function ShiftsPage() {
   const [showForm, setShowForm] = useState(false);
   const [assignForm, setAssignForm] = useState({ employeeId: '', shiftId: '' });
   const [assignMessage, setAssignMessage] = useState('');
+  const [selectedShiftId, setSelectedShiftId] = useState<string | null>(null);
   
   const [formData, setFormData] = useState({
     name: '',
@@ -316,37 +317,82 @@ export default function ShiftsPage() {
           <p className="text-muted-foreground">You haven't created any work shifts yet.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {shifts.map(shift => (
-            <div key={shift._id} className="bg-card border border-border rounded-xl p-5 hover:border-primary/50 transition-colors">
-              <div className="flex justify-between items-start mb-3">
-                <h3 className="text-lg font-bold text-foreground">{shift.name}</h3>
-                <button onClick={() => handleDelete(shift._id)} className="text-red-500 hover:text-red-400 p-1 bg-red-500/10 rounded">
-                  <Trash2 size={16} />
-                </button>
-              </div>
-              <div className="space-y-2 text-sm text-muted-foreground mb-4">
-                <div className="flex justify-between border-b border-border pb-1">
-                  <span>Timing</span>
-                  <span className="font-semibold text-foreground">{shift.startTime} - {shift.endTime}</span>
-                </div>
-                <div className="flex justify-between border-b border-border pb-1">
-                  <span>Grace Period</span>
-                  <span className="font-semibold text-foreground">{shift.gracePeriodMinutes} mins</span>
-                </div>
-                <div>
-                  <span className="block mb-1">Days:</span>
-                  <div className="flex flex-wrap gap-1">
-                    {shift.workingDays.map(d => (
-                      <span key={d} className="bg-primary/10 text-primary text-xs px-2 py-0.5 rounded">
-                        {daysOfWeek.find(dow => dow.value === d)?.label.substring(0, 3)}
-                      </span>
-                    ))}
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {shifts.map(shift => {
+              const isSelected = selectedShiftId === shift._id;
+              const assignedCount = employees.filter(emp => emp.shift === shift._id).length;
+              return (
+                <div 
+                  key={shift._id} 
+                  onClick={() => setSelectedShiftId(selectedShiftId === shift._id ? null : shift._id)}
+                  className={`bg-card border rounded-xl p-5 hover:border-primary/50 transition-all cursor-pointer select-none ${isSelected ? 'border-primary ring-1 ring-primary' : 'border-border'}`}
+                >
+                  <div className="flex justify-between items-start mb-3">
+                    <h3 className="text-lg font-bold text-foreground">{shift.name}</h3>
+                    <button 
+                      onClick={(e) => { e.stopPropagation(); handleDelete(shift._id); }} 
+                      className="text-red-500 hover:text-red-400 p-1 bg-red-500/10 rounded"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                  <div className="space-y-2 text-sm text-muted-foreground">
+                    <div className="flex justify-between border-b border-border pb-1">
+                      <span>Timing</span>
+                      <span className="font-semibold text-foreground">{shift.startTime} - {shift.endTime}</span>
+                    </div>
+                    <div className="flex justify-between border-b border-border pb-1">
+                      <span>Grace Period</span>
+                      <span className="font-semibold text-foreground">{shift.gracePeriodMinutes} mins</span>
+                    </div>
+                    <div className="flex justify-between border-b border-border pb-1">
+                      <span>Assigned Employees</span>
+                      <span className="font-semibold text-foreground bg-primary/10 text-primary px-2 py-0.5 rounded">{assignedCount}</span>
+                    </div>
+                    <div className="pt-1">
+                      <span className="block mb-1 text-xs">Days:</span>
+                      <div className="flex flex-wrap gap-1">
+                        {shift.workingDays.map(d => (
+                          <span key={d} className="bg-primary/10 text-primary text-xs px-2 py-0.5 rounded">
+                            {daysOfWeek.find(dow => dow.value === d)?.label.substring(0, 3)}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
+              );
+            })}
+          </div>
+
+          {selectedShiftId && (
+            <div className="bg-card border border-border rounded-xl p-6 shadow-sm">
+              <h3 className="text-lg font-bold text-foreground mb-4 flex items-center gap-2">
+                Employees Assigned to &ldquo;{shifts.find(s => s._id === selectedShiftId)?.name}&rdquo;
+              </h3>
+              {employees.filter(emp => emp.shift === selectedShiftId).length === 0 ? (
+                <p className="text-muted-foreground text-sm italic">No employees assigned to this shift yet.</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                  {employees.filter(emp => emp.shift === selectedShiftId).map(emp => (
+                    <div key={emp._id} className="flex items-center gap-3 p-3 bg-zinc-950/40 border border-zinc-850 rounded-lg">
+                      <img 
+                        src={emp.profileImage || '/images/hero-character.png'} 
+                        alt={emp.firstName} 
+                        className="w-10 h-10 rounded-full object-cover border border-zinc-800"
+                        onError={(e) => { e.currentTarget.src = '/images/hero-character.png'; }}
+                      />
+                      <div>
+                        <p className="text-sm font-bold text-foreground">{emp.firstName} {emp.lastName}</p>
+                        <p className="text-xs text-muted-foreground">{emp.position} | {emp.empId}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-          ))}
+          )}
         </div>
       )}
     </div>

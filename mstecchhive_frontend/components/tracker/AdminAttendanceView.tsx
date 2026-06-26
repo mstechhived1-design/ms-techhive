@@ -43,6 +43,7 @@ export default function AdminAttendanceView({ token, backendUrl }: AdminAttendan
 
     sheet.columns = [
       { header: 'Employee Name', key: 'name', width: 25 },
+      { header: 'Shift', key: 'shift', width: 15 },
       { header: 'Date', key: 'date', width: 15 },
       { header: 'Check In', key: 'checkIn', width: 15 },
       { header: 'Check Out', key: 'checkOut', width: 15 },
@@ -58,6 +59,7 @@ export default function AdminAttendanceView({ token, backendUrl }: AdminAttendan
     filteredAttendance.forEach((record, index) => {
       const row = sheet.addRow({
         name: record.employeeId ? `${record.employeeId.firstName} ${record.employeeId.lastName}` : 'Unknown',
+        shift: record.employeeId?.shift?.name || 'No Shift',
         date: new Date(record.date).toLocaleDateString(),
         checkIn: record.checkInTime ? new Date(record.checkInTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '-',
         checkOut: record.checkOutTime ? new Date(record.checkOutTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '-',
@@ -136,6 +138,8 @@ export default function AdminAttendanceView({ token, backendUrl }: AdminAttendan
           <thead className="bg-zinc-800 text-zinc-300">
             <tr>
               <th className="px-4 py-3 font-medium bg-zinc-700/30">Employee</th>
+              <th className="px-4 py-3 font-medium">Photo</th>
+              <th className="px-4 py-3 font-medium">Shift</th>
               <th className="px-4 py-3 font-medium">Date</th>
               <th className="px-4 py-3 font-medium">Check In</th>
               <th className="px-4 py-3 font-medium">Check Out</th>
@@ -147,14 +151,30 @@ export default function AdminAttendanceView({ token, backendUrl }: AdminAttendan
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={8} className="px-4 py-8 text-center">Loading...</td></tr>
+              <tr><td colSpan={10} className="px-4 py-8 text-center">Loading...</td></tr>
             ) : filteredAttendance.length === 0 ? (
-              <tr><td colSpan={8} className="px-4 py-8 text-center">No attendance records found.</td></tr>
+              <tr><td colSpan={10} className="px-4 py-8 text-center">No attendance records found.</td></tr>
             ) : (
               filteredAttendance.map((record, index) => (
                 <tr key={record._id} className={`border-t border-zinc-800 ${index % 2 === 0 ? 'bg-zinc-900' : 'bg-zinc-800/50'}`}>
                   <td className="px-4 py-3 font-medium text-white bg-zinc-700/10">
                     {record.employeeId ? `${record.employeeId.firstName} ${record.employeeId.lastName}` : 'Unknown'}
+                  </td>
+                  <td className="px-4 py-3">
+                    {record.photoUrl ? (
+                      <a href={record.photoUrl} target="_blank" rel="noopener noreferrer">
+                        <img 
+                          src={record.photoUrl} 
+                          alt="Check-in Photo" 
+                          className="w-10 h-10 object-cover rounded-lg border border-zinc-700 hover:scale-110 transition-transform cursor-pointer"
+                        />
+                      </a>
+                    ) : (
+                      <span className="text-zinc-600 text-xs">No Photo</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-zinc-300 font-medium">
+                    {record.employeeId?.shift?.name || 'No Shift'}
                   </td>
                   <td className="px-4 py-3">{new Date(record.date).toLocaleDateString()}</td>
                   <td className="px-4 py-3">{record.checkInTime ? new Date(record.checkInTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '-'}</td>

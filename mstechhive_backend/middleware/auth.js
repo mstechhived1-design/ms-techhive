@@ -23,15 +23,24 @@ export const protect = async (req, res, next) => {
     // Verify token
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    req.user = await User.findById(decoded.id);
+    let user;
+    try {
+      user = await User.findById(decoded.id);
+    } catch (dbErr) {
+      return res.status(503).json({
+        success: false,
+        error: 'Database connection failed. Please try again.',
+      });
+    }
 
-    if (!req.user) {
+    if (!user) {
       return res.status(401).json({
         success: false,
         error: 'User not found',
       });
     }
 
+    req.user = user;
     next();
   } catch (err) {
     return res.status(401).json({

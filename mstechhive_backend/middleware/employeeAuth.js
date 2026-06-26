@@ -26,24 +26,42 @@ export const protect = async (req, res, next) => {
     // Support Main Admin from MSTechHive
     if (!decoded.type || decoded.type !== 'employee') {
       const User = (await import('../models/User.js')).default;
-      const user = await User.findById(decoded.id);
+      
+      let user;
+      try {
+        user = await User.findById(decoded.id);
+      } catch (dbErr) {
+        return res.status(503).json({
+          success: false,
+          error: 'Database connection failed. Please try again.',
+        });
+      }
       
       if (user && user.role === 'admin') {
-        let emp = await Employee.findOne({ email: user.email });
-        if (!emp) {
-          const empId = await Employee.getNextEmpId();
-          const nameParts = user.name.split(' ');
-          emp = await Employee.create({
-            empId,
-            firstName: nameParts[0],
-            lastName: nameParts[1] || 'Admin',
-            email: user.email,
-            password: 'SystemGeneratedPassword123!',
-            position: 'System Administrator',
-            role: 'admin',
-            createdBy: user._id
+        let emp;
+        try {
+          emp = await Employee.findOne({ email: user.email });
+          if (!emp) {
+            const empId = await Employee.getNextEmpId();
+            const nameParts = user.name.split(' ');
+            emp = await Employee.create({
+              empId,
+              firstName: nameParts[0],
+              lastName: nameParts[1] || 'Admin',
+              email: user.email,
+              password: 'SystemGeneratedPassword123!',
+              position: 'System Administrator',
+              role: 'admin',
+              createdBy: user._id
+            });
+          }
+        } catch (dbErr) {
+          return res.status(503).json({
+            success: false,
+            error: 'Database connection failed. Please try again.',
           });
         }
+        
         req.employee = emp;
         return next();
       }
@@ -54,15 +72,24 @@ export const protect = async (req, res, next) => {
       });
     }
 
-    req.employee = await Employee.findById(decoded.id);
+    let employee;
+    try {
+      employee = await Employee.findById(decoded.id);
+    } catch (dbErr) {
+      return res.status(503).json({
+        success: false,
+        error: 'Database connection failed. Please try again.',
+      });
+    }
 
-    if (!req.employee) {
+    if (!employee) {
       return res.status(401).json({
         success: false,
         error: 'Employee not found',
       });
     }
 
+    req.employee = employee;
     next();
   } catch (err) {
     return res.status(401).json({

@@ -13,7 +13,7 @@ export const login = asyncHandler(async (req, res, next) => {
     return res.status(400).json({ success: false, error: 'Please provide an email and password' });
   }
 
-  let employee = await Employee.findOne({ email }).select('+password');
+  let employee = await Employee.findOne({ email }).select('+password').populate('shift');
 
   // If no employee found, check if it's the master mstechhive admin (User)
   if (!employee) {
@@ -68,7 +68,7 @@ export const login = asyncHandler(async (req, res, next) => {
 // @route   GET /api/employee-auth/me
 // @access  Private (Employee)
 export const getMe = asyncHandler(async (req, res, next) => {
-  const employee = await Employee.findById(req.employee.id);
+  const employee = await Employee.findById(req.employee.id).populate('shift');
 
   res.status(200).json({
     success: true,

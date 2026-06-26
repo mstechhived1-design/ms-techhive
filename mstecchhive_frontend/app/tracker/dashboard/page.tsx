@@ -38,9 +38,10 @@ interface AttendanceCalendarProps {
   allAttendance: any[];
   leaves: any[];
   workStatuses: any[];
+  userShift?: any;
 }
 
-function AttendanceCalendar({ allAttendance, leaves, workStatuses }: AttendanceCalendarProps) {
+function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift }: AttendanceCalendarProps) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDay, setSelectedDay] = useState<any | null>(null);
 
@@ -300,6 +301,15 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses }: AttendanceC
                     <div className="flex justify-between items-center">
                       <span className="text-xs text-zinc-500">Duration</span>
                       <span className="text-xs text-white font-semibold">{selectedDay.attendance.totalWorkingHours} Hrs</span>
+                    </div>
+                  )}
+
+                  {(selectedDay.attendance.employeeId?.shift?.name || userShift?.name) && (
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs text-zinc-500">Shift</span>
+                      <span className="text-xs text-yellow-500 font-semibold">
+                        {selectedDay.attendance.employeeId?.shift?.name || userShift?.name} ({selectedDay.attendance.employeeId?.shift?.startTime || userShift?.startTime} - {selectedDay.attendance.employeeId?.shift?.endTime || userShift?.endTime})
+                      </span>
                     </div>
                   )}
 
@@ -1067,6 +1077,14 @@ export default function EmployeeDashboard() {
                             </span>
                           </div>
                         )}
+                        {(record.employeeId?.shift?.name || user?.shift?.name) && (
+                          <div className="mt-1.5 bg-zinc-950/30 px-2 py-1.5 rounded-md flex items-center gap-2 text-yellow-500 font-medium">
+                            <span className="shrink-0">📅</span>
+                            <span className="truncate">
+                              Shift: {record.employeeId?.shift?.name || user?.shift?.name} ({record.employeeId?.shift?.startTime || user?.shift?.startTime} - {record.employeeId?.shift?.endTime || user?.shift?.endTime})
+                            </span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -1075,7 +1093,7 @@ export default function EmployeeDashboard() {
             </div>
             
             {/* Attendance Calendar */}
-            <AttendanceCalendar allAttendance={allAttendance} leaves={leaves} workStatuses={workStatuses} />
+            <AttendanceCalendar allAttendance={allAttendance} leaves={leaves} workStatuses={workStatuses} userShift={user?.shift} />
           </div>
         )}
 

@@ -1256,10 +1256,9 @@ export default function EmployeeDashboard() {
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="text-xs text-zinc-400 block mb-1">Emergency Contact</label>
+                      <label className="text-xs text-zinc-400 block mb-1">Emergency Contact (Optional)</label>
                       <input 
-                        type="text" 
-                        required 
+                        type="text"
                         value={emergencyContact} 
                         onChange={(e) => setEmergencyContact(e.target.value)} 
                         placeholder="e.g. +91 999..."
@@ -1267,10 +1266,9 @@ export default function EmployeeDashboard() {
                       />
                     </div>
                     <div>
-                      <label className="text-xs text-zinc-400 block mb-1">Handover Colleague</label>
+                      <label className="text-xs text-zinc-400 block mb-1">Handover Colleague (Optional)</label>
                       <input 
                         type="text" 
-                        required 
                         value={workHandoverEmployee} 
                         onChange={(e) => setWorkHandoverEmployee(e.target.value)} 
                         placeholder="Name of handover person"
@@ -1310,7 +1308,7 @@ export default function EmployeeDashboard() {
                     </div>
                   ) : (
                     <div className="overflow-x-auto rounded-xl border border-zinc-800">
-                      <table className="w-full text-left border-collapse text-xs">
+                      <table className="min-w-[850px] w-full text-left border-collapse text-xs">
                         <thead>
                           <tr className="bg-zinc-900 border-b border-zinc-800 text-zinc-400 font-bold uppercase tracking-wider text-[10px]">
                             <th className="p-3">Leave ID</th>
@@ -1340,7 +1338,7 @@ export default function EmployeeDashboard() {
                                 <td className="p-3">{new Date(l.startDate).toLocaleDateString()}</td>
                                 <td className="p-3">{new Date(l.endDate).toLocaleDateString()}</td>
                                 <td className="p-3 font-bold text-yellow-500">{l.totalDays || 1}</td>
-                                <td className="p-3 truncate max-w-[120px]" title={l.requestedLocation || 'Unknown'}>
+                                <td className="p-3 whitespace-nowrap" title={l.requestedLocation || 'Unknown'}>
                                   {l.requestedLocation || 'Unknown Location'}
                                 </td>
                                 <td className="p-3 text-center">

@@ -60,20 +60,66 @@ export default function PayslipView({
   const [leaveBalance, setLeaveBalance] = useState(0);
   const [weekOffs, setWeekOffs] = useState(0);
   const [basicSalary, setBasicSalary] = useState(20000);
+  const [monthlyBonus, setMonthlyBonus] = useState(0);
   const [loading, setLoading] = useState(false);
   const [calculating, setCalculating] = useState(false);
   
-  const [companySettings] = useState({
+  const [companySettings, setCompanySettings] = useState({
     companyName: 'MS TECH HIVE',
-    companyAddress: 'Hyderabad',
-    companyCity: 'Hyderabad',
-    companyPhone: '+91 XXXXX XXXXX',
-    companyEmail: 'contact@mstechhive.com',
-    companyLogo: '/payslip_logo.png', // We copied this to the public folder
-    digitalSignature: ''
+    companyAddress: '',
+    companyLandmark: '',
+    companyCity: '',
+    companyPhone: '',
+    companyEmail: '',
+    companyLogo: '',
+    companyStamp: ''
   });
 
   const selectedEmployee = employees?.find(e => e._id === selectedId) || employee;
+
+  // Helper: ensure Indian phone numbers are prefixed with +91
+  const formatIndianPhone = (phone: string) => {
+    if (!phone) return '';
+    const cleaned = phone.replace(/\s+/g, '').replace(/-/g, '');
+    if (cleaned.startsWith('+')) return cleaned;          // already has country code
+    if (cleaned.startsWith('91') && cleaned.length === 12) return `+${cleaned}`; // 919032...
+    if (cleaned.length === 10) return `+91 ${cleaned}`;   // bare 10-digit
+    return phone; // return as-is for anything else
+  };
+
+  useEffect(() => {
+    async function loadCompanyDetails() {
+      try {
+        const res = await fetch(`${backendUrl}/api/settings/company-details`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) {
+          console.warn(`[PayslipView] company-details fetch failed: HTTP ${res.status}`);
+          return;
+        }
+        const data = await res.json();
+        if (data.success && data.data) {
+          const d = data.data;
+          // Build full address from all parts
+          const addrParts = [d.doorNumber, d.landmark, d.street, d.city, d.state, d.pincode].filter(Boolean);
+          const addr = addrParts.join(', ');
+          setCompanySettings({
+            companyName: 'MS TECH HIVE',
+            companyAddress: addr,
+            companyLandmark: d.landmark || '',
+            companyCity: d.city || '',
+            companyPhone: formatIndianPhone(d.companyPhone || ''),
+            companyEmail: d.companyEmail || '',
+            companyLogo: d.companyLogo || '',
+            companyStamp: d.companyStamp || ''
+          });
+        }
+      } catch (err) {
+        console.error('[PayslipView] Failed to load company details', err);
+      }
+    }
+    loadCompanyDetails();
+  }, [backendUrl, token]);
 
   useEffect(() => {
     if (selectedId) {
@@ -124,19 +170,15 @@ export default function PayslipView({
       });
       const attData = await attRes.json();
       
-      // Note: Admin might need a way to fetch specific employee attendance, 
-      // but if the endpoint returns all or we filter by user:
       let logs = attData?.history || [];
-      // Filter for the specific selectedId just in case
       logs = logs.filter((log: any) => log.employeeId === selectedId || (log.employeeId && log.employeeId._id === selectedId));
       
-      // Also filter by date
       logs = logs.filter((log: any) => {
          const logDate = new Date(log.date);
          return logDate >= start && logDate <= end;
       });
 
-      const presentCount = logs.length;
+      const presentCount = logs.length > 0 ? logs.length : calculatedWorkingDays;
       setPresentDays(presentCount);
 
       // 5. Fetch and Calculate Leaves
@@ -150,7 +192,6 @@ export default function PayslipView({
         (l.status === 'Approved' || l.status === 'approved')
       );
 
-      // A. Calculate leaves for the SELECTED period
       const empLeavesForPeriod = allEmpLeaves.filter((l: any) => {
         const leaveStart = new Date(l.startDate);
         const leaveEnd = new Date(l.endDate);
@@ -166,14 +207,13 @@ export default function PayslipView({
       });
       setPaidLeaves(currentPeriodLeaves);
 
-      // B. Carry-Forward Logic
       const doj = selectedEmployee?.dateOfJoining ? new Date(selectedEmployee.dateOfJoining) : null;
       let totalAccrued = 0;
       let totalUsed = 0;
 
       if (doj) {
         const monthsDiff = (end.getFullYear() - doj.getFullYear()) * 12 + (end.getMonth() - doj.getMonth()) + 1;
-        const monthlyRate = selectedEmployee?.paidLeaves || 1; // Default 1 leave per month
+        const monthlyRate = selectedEmployee?.paidLeaves || 1; 
         totalAccrued = Math.max(0, monthsDiff * monthlyRate);
 
         allEmpLeaves.forEach((l: any) => {
@@ -191,15 +231,16 @@ export default function PayslipView({
         setLeaveBalance(currentBalance);
       }
       
-      // 5. Update Basic Salary from Profile (we'll fetch salary specific endpoint if needed, or use selectedEmployee)
       const salaryRes = await fetch(`${backendUrl}/api/salary/all`, {
           headers: { Authorization: `Bearer ${token}` }
       });
       const salData = await salaryRes.json();
       const thisEmpSalary = (salData?.employees || []).find((e: any) => e._id === selectedId);
       
-      if (thisEmpSalary?.salaryStructure?.baseSalary) {
-        setBasicSalary(thisEmpSalary.salaryStructure.baseSalary);
+      if (thisEmpSalary?.salaryStructure) {
+        const totalBase = (thisEmpSalary.salaryStructure.baseSalary || 0) + (thisEmpSalary.salaryStructure.allowances || 0);
+        setBasicSalary(totalBase);
+        setMonthlyBonus(thisEmpSalary.salaryStructure.monthlyBonus || 0);
       }
 
     } catch (err) {
@@ -217,33 +258,72 @@ export default function PayslipView({
     const paidHolidays = selectedEmployee?.paidHolidays || 0;
     const earnedDays = presentDays + effectivePaidLeaves + paidHolidays;
     
-    const perDaySalary = totalWorkingDays > 0 ? basicSalary / totalWorkingDays : 0;
-    const earnedGross = Math.round(perDaySalary * earnedDays);
+    // Scale Monthly CTC by working/earned days to get Earned CTC
+    const perDayCTC = totalWorkingDays > 0 ? basicSalary / totalWorkingDays : 0;
+    const earnedCTC = Math.round(perDayCTC * earnedDays);
+
+    const pfActive = selectedEmployee?.salaryStructure?.deductPF ?? false;
+    const esiActive = selectedEmployee?.salaryStructure?.deductESI ?? false;
+
+    let grossEarnings = 0;
+    let employerPF = 0;
+    let employerESI = 0;
     
-    const basic = Math.round(earnedGross * 0.5);
-    const hra = Math.round(earnedGross * 0.3);
-    const transport = Math.min(1600, Math.round(earnedGross * 0.05));
-    const medical = Math.min(1250, Math.round(earnedGross * 0.05));
-    const special = Math.max(0, earnedGross - (basic + hra + transport + medical));
+    // If Gross Salary <= 21000, ESI is applicable at 3.25% (Employer) and 0.75% (Employee)
+    // CTC = Gross + (pfActive ? Employer PF (12% of Basic, which is 50% of Gross = 6% of Gross) : 0) + (esiActive ? Employer ESI (3.25% of Gross) : 0)
+    const pfMultiplier = pfActive ? 0.06 : 0;
+    const esiMultiplier = esiActive ? 0.0325 : 0;
     
-    const grossEarnings = basic + hra + transport + medical + special; 
-    const totalDeductions = 0; 
-    const netPay = Math.round(grossEarnings - totalDeductions);
-    const totalCtc = grossEarnings; 
+    const divisorWithEsi = 1 + pfMultiplier + esiMultiplier;
+    const divisorWithoutEsi = 1 + pfMultiplier;
+    
+    const estimatedGrossWithEsi = earnedCTC / divisorWithEsi;
+    
+    if (esiActive && estimatedGrossWithEsi <= 21000) {
+      grossEarnings = Math.round(earnedCTC / divisorWithEsi);
+      employerESI = Math.round(grossEarnings * 0.0325);
+    } else {
+      grossEarnings = Math.round(earnedCTC / divisorWithoutEsi);
+      employerESI = 0;
+    }
+    
+    const basic = Math.round(grossEarnings * 0.55); // Keep basic salary portion (usually 50-55% in India, matching existing files)
+    // Wait, let's keep the existing basic proportion: Math.round(grossEarnings * 0.50)
+    const basicCorrected = Math.round(grossEarnings * 0.50);
+    employerPF = pfActive ? Math.round(basicCorrected * 0.12) : 0;
+    
+    // Employee Deductions
+    const employeePF = pfActive ? Math.round(basicCorrected * 0.12) : 0;
+    const employeeESI = (esiActive && employerESI > 0) ? Math.round(grossEarnings * 0.0075) : 0;
+    const totalDeductions = employeePF + employeeESI;
+    
+    // Allowances
+    const hra = Math.round(basicCorrected * 0.40);
+    const transport = Math.min(1600, Math.round(grossEarnings * 0.05));
+    const medical = Math.min(1250, Math.round(grossEarnings * 0.05));
+    const special = Math.max(0, grossEarnings - (basicCorrected + hra + transport + medical));
+    
+    const netPay = Math.round(grossEarnings - totalDeductions) + monthlyBonus;
+    const totalCtc = grossEarnings + employerPF + employerESI + monthlyBonus;
 
     return {
-      basic,
+      basic: basicCorrected,
       hra,
       transport,
       medical,
       special,
       grossEarnings,
+      monthlyBonus,
+      employeePF,
+      employeeESI,
       totalDeductions,
       netPay,
+      employerPF,
+      employerESI,
       totalCtc,
       absentDays
     };
-  }, [basicSalary, totalWorkingDays, presentDays, paidLeaves, weekOffs, selectedEmployee]);
+  }, [basicSalary, monthlyBonus, totalWorkingDays, presentDays, paidLeaves, weekOffs, selectedEmployee]);
 
   const getMonthYearShort = () => {
     const d = new Date(fromDate);
@@ -266,22 +346,29 @@ export default function PayslipView({
     if (!printWindow) return;
     
     const companyLogo = companySettings.companyLogo;
+    const absoluteLogoUrl = companyLogo
+      ? (companyLogo.startsWith('http') ? companyLogo : window.location.origin + companyLogo)
+      : '';
     
-    // We convert the public relative path to an absolute path for the print window
-    const absoluteLogoUrl = window.location.origin + companyLogo;
-    
-    const logoHtml = companyLogo 
+    const logoHtml = absoluteLogoUrl 
       ? `<div style="text-align: center; margin-bottom: 4px;">
            <img src="${absoluteLogoUrl}" style="max-height: 45px; max-width: 140px; object-fit: contain;" alt="Logo" />
          </div>`
       : '';
 
-    const signatoryHtml = companySettings.digitalSignature
-      ? `<div style="display: flex; flex-direction: column; align-items: center; margin-bottom: -15px;">
-           <img src="${companySettings.digitalSignature}" style="max-height: 40px; max-width: 120px; object-fit: contain;" alt="Signature" />
-           <div class="sig-box" style="border-top: 1px solid #000; width: 170px; padding-top: 3px; font-weight: 800; font-size: 10px;">Authorised Signatory</div>
+    const stampUrl = companySettings.companyStamp;
+    const absoluteStampUrl = stampUrl
+      ? (stampUrl.startsWith('http') ? stampUrl : window.location.origin + stampUrl)
+      : '';
+
+    const signatoryHtml = absoluteStampUrl
+      ? `<div style="display: flex; flex-direction: column; align-items: center; width: 170px; margin-top: -15px;">
+           <img src="${absoluteStampUrl}" style="max-height: 85px; max-width: 170px; object-fit: contain; margin-bottom: 2px; opacity: 0.9;" alt="Stamp" />
+           <div class="sig-box" style="border-top: 1px solid #000; width: 100%; padding-top: 3px; font-weight: 800; font-size: 10px; text-align: center;">Authorised Signatory</div>
          </div>`
-      : `<div class="sig-box">Authorised Signatory</div>`;
+      : `<div style="display: flex; flex-direction: column; align-items: center; width: 170px; margin-top: 20px;">
+           <div class="sig-box" style="border-top: 1px solid #000; width: 100%; padding-top: 3px; font-weight: 800; font-size: 10px; text-align: center;">Authorised Signatory</div>
+         </div>`;
 
     const htmlContent = `
       <html>
@@ -360,7 +447,7 @@ export default function PayslipView({
               font-weight: 800; 
               font-size: 10px;
             }
-
+ 
             @media print {
               body { padding: 0; background: none; -webkit-print-color-adjust: exact; }
               .container { border: 1.2px solid #000; box-shadow: none; max-width: none; }
@@ -373,28 +460,28 @@ export default function PayslipView({
                 ${logoHtml}
                 <div class="company-name">${companySettings.companyName || 'Company Name'}</div>
                 <div class="company-address">${companySettings.companyAddress || ''}</div>
-                ${companySettings.companyCity ? `<div class="company-address">${companySettings.companyCity}</div>` : ''}
+                ${companySettings.companyCity && !companySettings.companyAddress.includes(companySettings.companyCity) ? `<div class="company-address">${companySettings.companyCity}</div>` : ''}
                 <div class="contact-info">${companySettings.companyPhone ? `Phone : <b>${companySettings.companyPhone}</b>` : ''} ${companySettings.companyEmail ? `&nbsp; email : <b>${companySettings.companyEmail}</b>` : ''}</div>
             </div>
-
+ 
             <div class="title-section">
                 <div class="pay-title">Pay Slip For the Period</div>
                 <div class="pay-period">(From ${formatDate(fromDate)} To ${formatDate(toDate)})</div>
             </div>
-
+ 
             <table>
                 <tbody>
                     <tr>
                         <td style="width: 50%; padding: 0; vertical-align: top; border-right: none;">
                             <table style="border: none;">
                                 <tr style="border: none;"><td class="label-cell" style="border: none;">Employee Name</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">${(`${selectedEmployee?.firstName || selectedEmployee?.name || ''} ${selectedEmployee?.lastName || ''}`).trim().toUpperCase()}</td></tr>
-                                <tr style="border: none;"><td class="label-cell" style="border: none;">Father's Name</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">N.A.</td></tr>
-                                <tr style="border: none;"><td class="label-cell" style="border: none;">PAN</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">N.A.</td></tr>
-                                <tr style="border: none;"><td class="label-cell" style="border: none;">PF A/c No</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">N.A.</td></tr>
-                                <tr style="border: none;"><td class="label-cell" style="border: none;">Branch</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">HQ</td></tr>
+                                <tr style="border: none;"><td class="label-cell" style="border: none;">Father's Name</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">${(selectedEmployee?.fatherName || 'N.A.').toUpperCase()}</td></tr>
+                                <tr style="border: none;"><td class="label-cell" style="border: none;">PAN</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">${(selectedEmployee?.pan || 'N.A.').toUpperCase()}</td></tr>
+                                <tr style="border: none;"><td class="label-cell" style="border: none;">PF A/c No</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">${(selectedEmployee?.pfAccount || 'N.A.').toUpperCase()}</td></tr>
+                                <tr style="border: none;"><td class="label-cell" style="border: none;">Branch</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">${(selectedEmployee?.branch || 'HQ').toUpperCase()}</td></tr>
                                 <tr style="border: none;"><td class="label-cell" style="border: none;">Designation</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">${(selectedEmployee?.position || selectedEmployee?.designation || '').toUpperCase()}</td></tr>
-                                <tr style="border: none;"><td class="label-cell" style="border: none;">Scale</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">N.A.</td></tr>
-                                <tr style="border: none;"><td class="label-cell" style="border: none;">Pay Mode</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">TRANSFER</td></tr>
+                                <tr style="border: none;"><td class="label-cell" style="border: none;">Scale</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">${(selectedEmployee?.scale || 'N.A.').toUpperCase()}</td></tr>
+                                <tr style="border: none;"><td class="label-cell" style="border: none;">Pay Mode</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">${(selectedEmployee?.payMode || 'TRANSFER').toUpperCase()}</td></tr>
                                 <tr style="border: none;"><td class="label-cell" style="border: none;">Mobile</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">${selectedEmployee?.phone || selectedEmployee?.phoneNumber || ''}</td></tr>
                             </table>
                         </td>
@@ -402,19 +489,19 @@ export default function PayslipView({
                             <table style="border: none;">
                                 <tr style="border: none;"><td class="label-cell" style="border: none;">Employee Code</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">${(selectedEmployee?.empId || selectedEmployee?.employeeId || '').toUpperCase()}</td></tr>
                                 <tr style="border: none;"><td class="label-cell" style="border: none;">DOJ</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">${formatDate(selectedEmployee?.dateOfJoining) || 'N.A.'}</td></tr>
-                                <tr style="border: none;"><td class="label-cell" style="border: none;">Bank A/c No.</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">N.A.</td></tr>
-                                <tr style="border: none;"><td class="label-cell" style="border: none;">ESI A/c No</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">N.A.</td></tr>
+                                <tr style="border: none;"><td class="label-cell" style="border: none;">Bank A/c No.</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">${selectedEmployee?.bankAccount || 'N.A.'}</td></tr>
+                                <tr style="border: none;"><td class="label-cell" style="border: none;">ESI A/c No</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">${(selectedEmployee?.esiAccount || 'N.A.').toUpperCase()}</td></tr>
                                 <tr style="border: none;"><td class="label-cell" style="border: none;">Department</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">${(selectedEmployee?.department || '').toUpperCase()}</td></tr>
-                                <tr style="border: none;"><td class="label-cell" style="border: none;">Bank Name</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">N.A.</td></tr>
+                                <tr style="border: none;"><td class="label-cell" style="border: none;">Bank Name</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">${(selectedEmployee?.bankName || 'N.A.').toUpperCase()}</td></tr>
                                 <tr style="border: none;"><td class="label-cell" style="border: none;">DOB</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">${formatDate(selectedEmployee?.birthday) || 'N.A.'}</td></tr>
-                                <tr style="border: none;"><td class="label-cell" style="border: none;">UAN</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">N.A.</td></tr>
-                                <tr style="border: none;"><td class="label-cell" style="border: none;">Aadhar No.</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">N.A.</td></tr>
+                                <tr style="border: none;"><td class="label-cell" style="border: none;">UAN</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">${(selectedEmployee?.uan || 'N.A.').toUpperCase()}</td></tr>
+                                <tr style="border: none;"><td class="label-cell" style="border: none;">Aadhar No.</td><td class="colon-cell" style="border: none;">:</td><td class="value-cell" style="border: none;">${selectedEmployee?.aadharNumber || 'N.A.'}</td></tr>
                             </table>
                         </td>
                     </tr>
                 </tbody>
             </table>
-
+ 
             <table style="border-top: none;">
                 <tbody>
                     <tr>
@@ -438,7 +525,7 @@ export default function PayslipView({
                     </tr>
                 </tbody>
             </table>
-
+ 
             <table style="border-top: none;">
                 <thead>
                     <tr>
@@ -449,34 +536,34 @@ export default function PayslipView({
                     </tr>
                 </thead>
                 <tbody>
-                    <tr><td>BASIC SALARY</td><td class="amount-col">${calculations.basic.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td><td>PF</td><td class="amount-col">0.00</td></tr>
-                     <tr><td>HRA</td><td class="amount-col">${calculations.hra.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td><td>ESI</td><td class="amount-col">0.00</td></tr>
+                    <tr><td>BASIC SALARY</td><td class="amount-col">${calculations.basic.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td><td>PF</td><td class="amount-col">${calculations.employeePF.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td></tr>
+                     <tr><td>HRA</td><td class="amount-col">${calculations.hra.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td><td>ESI</td><td class="amount-col">${calculations.employeeESI.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td></tr>
                      <tr><td>TRANSPORT ALLOWANCE</td><td class="amount-col">${calculations.transport.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td><td>&nbsp;</td><td class="amount-col">&nbsp;</td></tr>
                      <tr><td>Medical Allowance</td><td class="amount-col">${calculations.medical.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td><td>&nbsp;</td><td class="amount-col">&nbsp;</td></tr>
                      <tr><td>Special Allowance</td><td class="amount-col">${calculations.special.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td><td>&nbsp;</td><td class="amount-col">&nbsp;</td></tr>
                      <tr><td>Salary Arrears</td><td class="amount-col">0.00</td><td></td><td class="amount-col"></td></tr>
-                     <tr><td>Bonus</td><td class="amount-col">0.00</td><td></td><td class="amount-col"></td></tr>
+                     <tr><td>Bonus</td><td class="amount-col">${calculations.monthlyBonus.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td><td></td><td class="amount-col"></td></tr>
                     <tr class="total-row">
-                        <td>Total Earnings</td><td class="amount-col">${calculations.grossEarnings.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                        <td>Total Earnings</td><td class="amount-col">${(calculations.grossEarnings + calculations.monthlyBonus).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                         <td>Total Deductions</td><td class="amount-col">${calculations.totalDeductions.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                     </tr>
                 </tbody>
             </table>
-
+ 
             <div class="net-pay-box">
                 <div style="font-weight: 900;">Net Pay : Rs. ${calculations.netPay.toLocaleString('en-IN', { minimumFractionDigits: 2 })} &nbsp;&nbsp; (In Words : ${numberToWords(calculations.netPay)})</div>
             </div>
-
+ 
             <div class="ctc-header">Employer's Contribution (CTC)</div>
             <table>
                 <tbody>
                     <tr><td>GROSS EARNING</td><td class="amount-col">${calculations.grossEarnings.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td></tr>
-                    <tr><td style="display:flex;justify-content:space-between;border:none;"><span>EMPLOYER'S PROVIDENT FUND</span> <b>Nil</b></td><td class="amount-col">Nil</td></tr>
-                    <tr><td>EMPLOYER'S STATE INSURANCE</td><td class="amount-col">Nil</td></tr>
+                    <tr><td style="display:flex;justify-content:space-between;border:none;"><span>EMPLOYER'S PROVIDENT FUND</span> <b>${calculations.employerPF > 0 ? calculations.employerPF.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : 'Nil'}</b></td><td class="amount-col">${calculations.employerPF > 0 ? calculations.employerPF.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : 'Nil'}</td></tr>
+                    <tr><td>EMPLOYER'S STATE INSURANCE</td><td class="amount-col">${calculations.employerESI > 0 ? calculations.employerESI.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : 'Nil'}</td></tr>
                     <tr class="total-row"><td style="text-align: right;">Total CTC :</td><td class="amount-col">${calculations.totalCtc.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td></tr>
                 </tbody>
             </table>
-
+ 
             <div class="net-pay-box" style="border-top: none;">
                  <div style="font-weight: 800;">In Words : Rs. ${numberToWords(calculations.totalCtc)}</div>
                  <div class="footer-note">TDS Deducted Upto ${getMonthYearShort()} : Rs. Nil. &nbsp; | &nbsp; This is Computer Generated Sheet, does not require Signature.</div>
@@ -705,6 +792,43 @@ export default function PayslipView({
                     </div>
                   </div>
 
+                  <table className="w-full border-collapse border border-gray-950 mb-2 text-[7.5px] leading-tight">
+                    <tbody>
+                      <tr className="border-b border-gray-950">
+                        <td className="w-1/2 p-1 border-r border-gray-950 align-top">
+                          <table className="w-full">
+                            <tbody>
+                              <tr className="border-none"><td className="font-bold text-gray-600 uppercase text-[6.5px] w-1/3">Employee Name</td><td className="w-4 text-center">:</td><td className="font-black text-gray-950">{(`${selectedEmployee?.firstName || selectedEmployee?.name || ''} ${selectedEmployee?.lastName || ''}`).trim().toUpperCase()}</td></tr>
+                              <tr className="border-none"><td className="font-bold text-gray-600 uppercase text-[6.5px]">Father's Name</td><td className="text-center">:</td><td className="font-black text-gray-950">{selectedEmployee?.fatherName || 'N.A.'}</td></tr>
+                              <tr className="border-none"><td className="font-bold text-gray-600 uppercase text-[6.5px]">PAN</td><td className="text-center">:</td><td className="font-black text-gray-950">{selectedEmployee?.pan || 'N.A.'}</td></tr>
+                              <tr className="border-none"><td className="font-bold text-gray-600 uppercase text-[6.5px]">PF A/c No</td><td className="text-center">:</td><td className="font-black text-gray-950">{selectedEmployee?.pfAccount || 'N.A.'}</td></tr>
+                              <tr className="border-none"><td className="font-bold text-gray-600 uppercase text-[6.5px]">Branch</td><td className="text-center">:</td><td className="font-black text-gray-950">{selectedEmployee?.branch || 'HQ'}</td></tr>
+                              <tr className="border-none"><td className="font-bold text-gray-600 uppercase text-[6.5px]">Designation</td><td className="text-center">:</td><td className="font-black text-gray-950">{(selectedEmployee?.position || selectedEmployee?.designation || '').toUpperCase()}</td></tr>
+                              <tr className="border-none"><td className="font-bold text-gray-600 uppercase text-[6.5px]">Scale</td><td className="text-center">:</td><td className="font-black text-gray-950">{selectedEmployee?.scale || 'N.A.'}</td></tr>
+                              <tr className="border-none"><td className="font-bold text-gray-600 uppercase text-[6.5px]">Pay Mode</td><td className="text-center">:</td><td className="font-black text-gray-950">{selectedEmployee?.payMode || 'TRANSFER'}</td></tr>
+                              <tr className="border-none"><td className="font-bold text-gray-600 uppercase text-[6.5px]">Mobile</td><td className="text-center">:</td><td className="font-black text-gray-950">{selectedEmployee?.phone || selectedEmployee?.phoneNumber || ''}</td></tr>
+                            </tbody>
+                          </table>
+                        </td>
+                        <td className="w-1/2 p-1 align-top">
+                          <table className="w-full">
+                            <tbody>
+                              <tr className="border-none"><td className="font-bold text-gray-600 uppercase text-[6.5px] w-1/3">Employee Code</td><td className="w-4 text-center">:</td><td className="font-black text-gray-950">{(selectedEmployee?.empId || selectedEmployee?.employeeId || '').toUpperCase()}</td></tr>
+                              <tr className="border-none"><td className="font-bold text-gray-600 uppercase text-[6.5px]">DOJ</td><td className="text-center">:</td><td className="font-black text-gray-950">{formatDate(selectedEmployee?.dateOfJoining) || 'N.A.'}</td></tr>
+                              <tr className="border-none"><td className="font-bold text-gray-600 uppercase text-[6.5px]">Bank A/c No.</td><td className="text-center">:</td><td className="font-black text-gray-950">{selectedEmployee?.bankAccount || 'N.A.'}</td></tr>
+                              <tr className="border-none"><td className="font-bold text-gray-600 uppercase text-[6.5px]">ESI A/c No</td><td className="text-center">:</td><td className="font-black text-gray-950">{selectedEmployee?.esiAccount || 'N.A.'}</td></tr>
+                              <tr className="border-none"><td className="font-bold text-gray-600 uppercase text-[6.5px]">Department</td><td className="text-center">:</td><td className="font-black text-gray-950">{(selectedEmployee?.department || '').toUpperCase()}</td></tr>
+                              <tr className="border-none"><td className="font-bold text-gray-600 uppercase text-[6.5px]">Bank Name</td><td className="text-center">:</td><td className="font-black text-gray-950">{selectedEmployee?.bankName || 'N.A.'}</td></tr>
+                              <tr className="border-none"><td className="font-bold text-gray-600 uppercase text-[6.5px]">DOB</td><td className="text-center">:</td><td className="font-black text-gray-950">{formatDate(selectedEmployee?.birthday) || 'N.A.'}</td></tr>
+                              <tr className="border-none"><td className="font-bold text-gray-600 uppercase text-[6.5px]">UAN</td><td className="text-center">:</td><td className="font-black text-gray-950">{selectedEmployee?.uan || 'N.A.'}</td></tr>
+                              <tr className="border-none"><td className="font-bold text-gray-600 uppercase text-[6.5px]">Aadhar No.</td><td className="text-center">:</td><td className="font-black text-gray-950">{selectedEmployee?.aadharNumber || 'N.A.'}</td></tr>
+                            </tbody>
+                          </table>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+
                   <table className="w-full border-collapse border border-gray-950 mb-2">
                     <tbody>
                       <tr className="border-b border-gray-950">
@@ -770,13 +894,13 @@ export default function PayslipView({
                         <td className="border border-gray-950 p-1 uppercase">BASIC SALARY</td>
                         <td className="border border-gray-950 p-1 text-right">{calculations.basic.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                         <td className="border border-gray-950 p-1">PF</td>
-                        <td className="border border-gray-950 p-1 text-right">0.00</td>
+                        <td className="border border-gray-950 p-1 text-right">{calculations.employeePF.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                       </tr>
                       <tr>
                         <td className="border border-gray-950 p-1 uppercase">HRA</td>
                         <td className="border border-gray-950 p-1 text-right">{calculations.hra.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                         <td className="border border-gray-950 p-1">ESI</td>
-                        <td className="border border-gray-950 p-1 text-right">0.00</td>
+                        <td className="border border-gray-950 p-1 text-right">{calculations.employeeESI.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                       </tr>
                       <tr>
                         <td className="border border-gray-950 p-1 uppercase">TRANSPORT ALLOWANCE</td>
@@ -796,9 +920,17 @@ export default function PayslipView({
                         <td className="border border-gray-950 p-1">&nbsp;</td>
                         <td className="border border-gray-950 p-1 text-right">&nbsp;</td>
                       </tr>
+                      {calculations.monthlyBonus > 0 && (
+                        <tr>
+                          <td className="border border-gray-950 p-1 uppercase text-green-700">Monthly Bonus</td>
+                          <td className="border border-gray-950 p-1 text-right text-green-700">{calculations.monthlyBonus.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                          <td className="border border-gray-950 p-1">&nbsp;</td>
+                          <td className="border border-gray-950 p-1 text-right">&nbsp;</td>
+                        </tr>
+                      )}
                       <tr className="bg-gray-100/50 font-black">
                         <td className="border border-gray-950 p-1">Total Earnings</td>
-                        <td className="border border-gray-950 p-1 text-right">{calculations.grossEarnings.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                        <td className="border border-gray-950 p-1 text-right">{(calculations.grossEarnings + calculations.monthlyBonus).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                         <td className="border border-gray-950 p-1">Total Deductions</td>
                         <td className="border border-gray-950 p-1 text-right">{calculations.totalDeductions.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                       </tr>
@@ -820,12 +952,12 @@ export default function PayslipView({
                         <td className="p-1 text-right w-20">{calculations.grossEarnings.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                       </tr>
                       <tr className="border-b border-gray-950">
-                        <td className="p-1 flex justify-between"><span>EMPLOYER'S PROVIDENT FUND</span> <b>Nil</b></td>
-                        <td className="p-1 text-right w-20">Nil</td>
+                        <td className="p-1 flex justify-between"><span>EMPLOYER'S PROVIDENT FUND</span> <b>{calculations.employerPF > 0 ? calculations.employerPF.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : 'Nil'}</b></td>
+                        <td className="p-1 text-right w-20">{calculations.employerPF > 0 ? calculations.employerPF.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : 'Nil'}</td>
                       </tr>
                       <tr className="border-b border-gray-950">
                         <td className="p-1">EMPLOYER'S STATE INSURANCE</td>
-                        <td className="p-1 text-right w-20">Nil</td>
+                        <td className="p-1 text-right w-20">{calculations.employerESI > 0 ? calculations.employerESI.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : 'Nil'}</td>
                       </tr>
                       <tr className="bg-gray-100/50 font-black">
                         <td className="p-1 text-right">Total CTC :</td>
@@ -839,16 +971,13 @@ export default function PayslipView({
                     <div className="text-[6.5px] text-gray-600 mt-1 font-semibold">
                       TDS Deducted Upto {getMonthYearShort()} : Rs. Nil. &nbsp; | &nbsp; This is Computer Generated Sheet, does not require Signature.
                     </div>
-                    {/* Signature Area */}
                     <div className="flex justify-end mt-4">
-                      {companySettings.digitalSignature ? (
-                        <div className="flex flex-col items-center">
-                          <img src={companySettings.digitalSignature} className="max-h-[30px] max-w-[100px] object-contain" alt="Signature" />
-                          <div className="border-t border-gray-950 w-32 text-center pt-1 font-black text-[7px]">Authorised Signatory</div>
-                        </div>
-                      ) : (
-                        <div className="border-t border-gray-950 w-32 text-center pt-1 font-black text-[7px] mt-4">Authorised Signatory</div>
-                      )}
+                      <div className="flex flex-col items-center w-36">
+                        {companySettings.companyStamp && (
+                          <img src={companySettings.companyStamp} className="max-h-[60px] max-w-[130px] object-contain mb-1 opacity-90" alt="Stamp" />
+                        )}
+                        <div className="border-t border-gray-950 w-full text-center pt-1 font-black text-[7px]">Authorised Signatory</div>
+                      </div>
                     </div>
                   </div>
 

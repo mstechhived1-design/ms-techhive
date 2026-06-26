@@ -14,7 +14,10 @@ export const getCompanyDetails = async (req, res) => {
 
 export const updateCompanyDetails = async (req, res) => {
   try {
-    const { doorNumber, landmark, street, city, district, state, pincode, maxDistance } = req.body;
+    const { 
+      doorNumber, landmark, street, city, district, state, pincode, maxDistance,
+      companyPhone, companyEmail, companyLogo, companyStamp
+    } = req.body;
     let latitude = req.body.latitude;
     let longitude = req.body.longitude;
 
@@ -33,7 +36,11 @@ export const updateCompanyDetails = async (req, res) => {
       pincode: pincode || '', 
       latitude: latitude || 0, 
       longitude: longitude || 0, 
-      maxDistance: maxDistance || 100 
+      maxDistance: maxDistance || 100,
+      companyPhone: companyPhone || '',
+      companyEmail: companyEmail || '',
+      companyLogo: companyLogo || '',
+      companyStamp: companyStamp || ''
     };
 
     const settings = await Settings.findOneAndUpdate(

@@ -68,8 +68,13 @@ const uploadDocument = multer({
     fileSize: 10 * 1024 * 1024, // 10MB for documents
   },
   fileFilter: (req, file, cb) => {
-    console.log('Document file filter - accepting all mimetypes:', file.mimetype, 'originalname:', file.originalname);
-    cb(null, true);
+    console.log('Document file filter - mimetype:', file.mimetype, 'originalname:', file.originalname);
+    const ext = file.originalname.split('.').pop()?.toLowerCase() || '';
+    if (file.mimetype.startsWith('image/') || file.mimetype === 'application/pdf' || ext === 'pdf') {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image and PDF files are allowed.'), false);
+    }
   },
 });
 

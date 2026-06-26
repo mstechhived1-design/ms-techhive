@@ -18,6 +18,10 @@ const payrollSchema = new mongoose.Schema({
     type: Number,
     required: true
   },
+  monthlyBonus: {
+    type: Number,
+    default: 0
+  },
   totalDaysInMonth: {
     type: Number,
     required: true

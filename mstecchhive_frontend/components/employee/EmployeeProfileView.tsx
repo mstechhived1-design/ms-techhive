@@ -19,10 +19,12 @@ import {
   Download,
   X,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Eye
 } from 'lucide-react';
 import Image from 'next/image';
 import { QRCodeSVG } from 'qrcode.react';
+import { FileViewerModal } from '@/components/ui/FileViewerModal';
 
 export function EmployeeProfileView({ empId, isPublicView = false }: { empId: string; isPublicView?: boolean }) {
   const [employee, setEmployee] = useState<Employee | null>(null);
@@ -33,19 +35,21 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
   const galleryRef = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState<'overview' | 'employment' | 'personal' | 'financial' | 'attendance' | 'documents'>('overview');
 
+  const [selectedDoc, setSelectedDoc] = useState<any>(null);
+
   // Helper to resolve image URLs
   const getImageUrl = (path: string | undefined | null) => {
-    if (!path) return '/images/hero-character.png'; 
+    if (!path) return '/images/hero-character.png';
     if (path.startsWith('http') || path.startsWith('data:')) return path;
-    
+
     // In development/local, prepend backend URL for relative paths
     // We assume backend is at port 5001 based on typical setup
     if (process.env.NODE_ENV === 'development') {
-        const backendBase = 'http://localhost:5001';
-        const cleanPath = path.startsWith('/') ? path : `/${path}`;
-        return `${backendBase}${cleanPath}`;
+      const backendBase = 'http://localhost:5001';
+      const cleanPath = path.startsWith('/') ? path : `/${path}`;
+      return `${backendBase}${cleanPath}`;
     }
-    
+
     return path;
   };
 
@@ -158,12 +162,12 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
   // Build public profile URL using IP address instead of localhost so QR works across LAN devices
   const publicProfileUrl = typeof window !== 'undefined'
     ? (() => {
-        let host = window.location.host;
-        if (host.startsWith('localhost:') || host.startsWith('127.0.0.1:')) {
-          host = host.replace(/^(localhost|127\.0\.0\.1)/, '192.168.29.79');
-        }
-        return `${window.location.protocol}//${host}/profile/${employee.empId}`;
-      })()
+      let host = window.location.host;
+      if (host.startsWith('localhost:') || host.startsWith('127.0.0.1:')) {
+        host = host.replace(/^(localhost|127\.0\.0\.1)/, '192.168.29.79');
+      }
+      return `${window.location.protocol}//${host}/profile/${employee.empId}`;
+    })()
     : `http://192.168.29.79:3000/profile/${employee.empId}`;
   const currentUrl = publicProfileUrl;
 
@@ -194,11 +198,11 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
       {/* Background Effects */}
       <div className="fixed inset-0 pointer-events-none -z-10">
         <div
-           className="absolute inset-0 opacity-[0.03]"
-           style={{
-             backgroundImage: `linear-gradient(${activePrimaryColor} 1px, transparent 1px), linear-gradient(90deg, ${activePrimaryColor} 1px, transparent 1px)`,
-             backgroundSize: '40px 40px'
-           }}
+          className="absolute inset-0 opacity-[0.03]"
+          style={{
+            backgroundImage: `linear-gradient(${activePrimaryColor} 1px, transparent 1px), linear-gradient(90deg, ${activePrimaryColor} 1px, transparent 1px)`,
+            backgroundSize: '40px 40px'
+          }}
         />
       </div>
 
@@ -208,126 +212,126 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
           {/* LEFT COLUMN: Profile & Info */}
           <div className="lg:col-span-4 space-y-8">
             <div className="bg-card border border-border rounded-[2.5rem] p-4 sm:p-8 shadow-2xl relative overflow-hidden group animate-in fade-in slide-in-from-bottom-5 duration-500"
-                style={{ borderColor: `${activePrimaryColor}40` }}
+              style={{ borderColor: `${activePrimaryColor}40` }}
             >
-               {/* Profile Card Header Background */}
-               <div
+              {/* Profile Card Header Background */}
+              <div
                 className="absolute top-0 left-0 w-full h-32 opacity-20 transition-colors duration-500"
                 style={{ backgroundColor: activePrimaryColor }}
-               />
+              />
 
-               <div className="relative z-10 flex flex-col items-center text-center mt-8">
-                  {/* Profile Picture */}
-                  <div className="relative mb-6">
-                    <div className="w-40 h-40 rounded-[2rem] overflow-hidden border-4 border-background shadow-2xl relative bg-muted">
-                        <img
-                            src={getImageUrl(employee.profileImage)}
-                            alt={fullName}
-                            className="w-full h-full object-cover"
-                            onError={(e) => {
-                              const target = e.target as HTMLImageElement;
-                              // Prevent infinite loop if default also fails (which returns same path from helper for /images)
-                              if (target.src.includes('hero-character')) return;
-                              target.src = '/images/hero-character.png';
-                            }}
-                        />
-                    </div>
+              <div className="relative z-10 flex flex-col items-center text-center mt-8">
+                {/* Profile Picture */}
+                <div className="relative mb-6">
+                  <div className="w-40 h-40 rounded-[2rem] overflow-hidden border-4 border-background shadow-2xl relative bg-muted">
+                    <img
+                      src={getImageUrl(employee.profileImage)}
+                      alt={fullName}
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        const target = e.target as HTMLImageElement;
+                        // Prevent infinite loop if default also fails (which returns same path from helper for /images)
+                        if (target.src.includes('hero-character')) return;
+                        target.src = '/images/hero-character.png';
+                      }}
+                    />
                   </div>
+                </div>
 
-                  <h1 className="text-3xl font-black tracking-tight mb-2">
-                    {employee.firstName} <span style={{ color: activePrimaryColor }}>{employee.lastName}</span>
-                  </h1>
+                <h1 className="text-3xl font-black tracking-tight mb-2">
+                  {employee.firstName} <span style={{ color: activePrimaryColor }}>{employee.lastName}</span>
+                </h1>
 
-                  <p className="text-muted-foreground font-medium flex items-center gap-2 mb-6">
-                      <Briefcase size={16} />
-                      {employee.position}
-                  </p>
+                <p className="text-muted-foreground font-medium flex items-center gap-2 mb-6">
+                  <Briefcase size={16} />
+                  {employee.position}
+                </p>
 
-                  <div className="flex items-center gap-3 mt-4 justify-center flex-wrap">
-                      <button
-                        onClick={() => setShowQR(!showQR)}
-                        className="w-10 h-10 rounded-full bg-muted/50 flex items-center justify-center transition-all hover:bg-muted hover:text-foreground hover:scale-105 active:scale-95"
-                        title="Show QR Code"
+                <div className="flex items-center gap-3 mt-4 justify-center flex-wrap">
+                  <button
+                    onClick={() => setShowQR(!showQR)}
+                    className="w-10 h-10 rounded-full bg-muted/50 flex items-center justify-center transition-all hover:bg-muted hover:text-foreground hover:scale-105 active:scale-95"
+                    title="Show QR Code"
+                  >
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <rect x="3" y="3" width="5" height="5" />
+                      <rect x="16" y="3" width="5" height="5" />
+                      <rect x="3" y="16" width="5" height="5" />
+                      <path d="M8 12h8M12 8v8" />
+                    </svg>
+                  </button>
+                  <button
+                    onClick={handleShare}
+                    className="w-10 h-10 rounded-full bg-muted/50 flex items-center justify-center transition-all hover:bg-muted hover:text-foreground hover:scale-105 active:scale-95"
+                    title="Share Profile"
+                  >
+                    <Share2 size={18} />
+                  </button>
+
+                  {/* Social Links */}
+                  {employee.socialLinks && Object.entries(employee.socialLinks).map(([platform, url]) => {
+                    if (!url) return null;
+                    const getSocialIcon = (p: string) => {
+                      switch (p.toLowerCase()) {
+                        case 'github': return Github;
+                        case 'linkedin': return Linkedin;
+                        case 'twitter': return Twitter;
+                        case 'instagram': return Instagram;
+                        case 'facebook': return Facebook;
+                        default: return Globe;
+                      }
+                    };
+                    const Icon = getSocialIcon(platform);
+
+                    return (
+                      <a
+                        key={platform}
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-10 h-10 rounded-full bg-muted/50 flex items-center justify-center transition-all hover:text-white"
+                        style={{ '--hover-color': activePrimaryColor } as React.CSSProperties}
+                        data-platform={platform}
+                        onMouseEnter={(e) => e.currentTarget.style.backgroundColor = activePrimaryColor}
+                        onMouseLeave={(e) => e.currentTarget.style.backgroundColor = ''}
                       >
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <rect x="3" y="3" width="5" height="5" />
-                          <rect x="16" y="3" width="5" height="5" />
-                          <rect x="3" y="16" width="5" height="5" />
-                          <path d="M8 12h8M12 8v8" />
-                        </svg>
-                      </button>
-                      <button
-                        onClick={handleShare}
-                        className="w-10 h-10 rounded-full bg-muted/50 flex items-center justify-center transition-all hover:bg-muted hover:text-foreground hover:scale-105 active:scale-95"
-                        title="Share Profile"
-                      >
-                        <Share2 size={18} />
-                      </button>
-
-                      {/* Social Links */}
-                      {employee.socialLinks && Object.entries(employee.socialLinks).map(([platform, url]) => {
-                          if (!url) return null;
-                          const getSocialIcon = (p: string) => {
-                            switch (p.toLowerCase()) {
-                              case 'github': return Github;
-                              case 'linkedin': return Linkedin;
-                              case 'twitter': return Twitter;
-                              case 'instagram': return Instagram;
-                              case 'facebook': return Facebook;
-                              default: return Globe;
-                            }
-                          };
-                          const Icon = getSocialIcon(platform);
-
-                          return (
-                            <a
-                              key={platform}
-                              href={url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="w-10 h-10 rounded-full bg-muted/50 flex items-center justify-center transition-all hover:text-white"
-                              style={{ '--hover-color': activePrimaryColor } as React.CSSProperties}
-                              data-platform={platform}
-                              onMouseEnter={(e) => e.currentTarget.style.backgroundColor = activePrimaryColor}
-                              onMouseLeave={(e) => e.currentTarget.style.backgroundColor = ''}
-                            >
-                              <Icon size={18} />
-                            </a>
-                          );
-                      })}
-                  </div>
-               </div>
+                        <Icon size={18} />
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             {/* Contact Info Card */}
             <div className="bg-card border border-border rounded-[2rem] p-4 sm:p-8">
-               <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground mb-6 border-b border-border pb-4">
-                 Contact Details
-               </h3>
-               <div className="space-y-6">
-                 <div>
-                    <span className="text-[10px] uppercase font-bold text-muted-foreground/70 mb-1 block">Email</span>
-                    <a href={`mailto:${employee.email}`} className="text-lg font-medium block truncate hover:text-primary transition-colors">{employee.email}</a>
-                 </div>
-                 {employee.phone && (
-                   <div>
-                      <span className="text-[10px] uppercase font-bold text-muted-foreground/70 mb-1 block">Phone</span>
-                      <a href={`tel:${employee.phone}`} className="text-lg font-medium block truncate hover:text-primary transition-colors">{employee.phone}</a>
-                   </div>
-                 )}
-                 {employee.department && (
-                   <div>
-                      <span className="text-[10px] uppercase font-bold text-muted-foreground/70 mb-1 block">Department</span>
-                      <span className="text-lg font-medium block truncate">{employee.department}</span>
-                   </div>
-                 )}
-               </div>
+              <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground mb-6 border-b border-border pb-4">
+                Contact Details
+              </h3>
+              <div className="space-y-6">
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-muted-foreground/70 mb-1 block">Email</span>
+                  <a href={`mailto:${employee.email}`} className="text-lg font-medium block truncate hover:text-primary transition-colors">{employee.email}</a>
+                </div>
+                {employee.phone && (
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-muted-foreground/70 mb-1 block">Phone</span>
+                    <a href={`tel:${employee.phone}`} className="text-lg font-medium block truncate hover:text-primary transition-colors">{employee.phone}</a>
+                  </div>
+                )}
+                {employee.department && (
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-muted-foreground/70 mb-1 block">Department</span>
+                    <span className="text-lg font-medium block truncate">{employee.department}</span>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
           {/* RIGHT COLUMN: Content */}
           <div className="lg:col-span-8 space-y-8 pt-20 lg:pt-28">
-            
+
             {/* Premium Tab Selection Bar */}
             <div className="flex flex-wrap gap-2 border-b border-border pb-4 overflow-x-auto scrollbar-none">
               {[
@@ -637,9 +641,9 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
                   <h3 className="text-xl font-black mb-2">Digital Signature</h3>
                   {employee.digitalSignature ? (
                     <div className="bg-white p-4 rounded-2xl inline-block border border-border shadow-sm">
-                      <img 
-                        src={getImageUrl(employee.digitalSignature)} 
-                        alt="Digital Signature" 
+                      <img
+                        src={getImageUrl(employee.digitalSignature)}
+                        alt="Digital Signature"
                         className="h-24 object-contain max-w-full"
                         onError={(e) => {
                           const target = e.target as HTMLImageElement;
@@ -667,16 +671,18 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
                               </span>
                             )}
                           </div>
-                          <a
-                            href={getImageUrl(doc.url)}
-                            target="_blank"
-                            rel="noreferrer"
+                          <button
+                            type="button"
+                            onClick={() => setSelectedDoc({
+                              ...doc,
+                              url: getImageUrl(doc.url)
+                            })}
                             className="px-4 py-2 bg-primary text-primary-foreground text-xs font-bold uppercase tracking-widest rounded-xl hover:bg-primary/90 transition-all flex items-center gap-1.5 shrink-0"
                             style={{ backgroundColor: activePrimaryColor, color: '#000000' }}
                           >
-                            <Download size={12} />
+                            <Eye size={12} />
                             View
-                          </a>
+                          </button>
                         </div>
                       ))}
                     </div>
@@ -700,16 +706,18 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
                               </span>
                             )}
                           </div>
-                          <a
-                            href={getImageUrl(doc.url)}
-                            target="_blank"
-                            rel="noreferrer"
+                          <button
+                            type="button"
+                            onClick={() => setSelectedDoc({
+                              ...doc,
+                              url: getImageUrl(doc.url)
+                            })}
                             className="px-4 py-2 bg-primary text-primary-foreground text-xs font-bold uppercase tracking-widest rounded-xl hover:bg-primary/90 transition-all flex items-center gap-1.5 shrink-0"
                             style={{ backgroundColor: activePrimaryColor, color: '#000000' }}
                           >
-                            <Download size={12} />
+                            <Eye size={12} />
                             View
-                          </a>
+                          </button>
                         </div>
                       ))}
                     </div>
@@ -723,45 +731,45 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
             {/* Bio Section - Only if in Overview tab */}
             {activeTab === 'overview' && employee.bio && (
               <div className="bg-card border border-border rounded-[2.5rem] p-4 sm:p-8 md:p-10 shadow-sm relative animate-in fade-in slide-in-from-bottom-5 duration-600">
-                  <div className="absolute top-8 left-8">
-                    <h3 className="text-xl font-black mb-1">About Me</h3>
-                    <div className="h-1 w-10 rounded-full" style={{ backgroundColor: activePrimaryColor }} />
-                  </div>
+                <div className="absolute top-8 left-8">
+                  <h3 className="text-xl font-black mb-1">About Me</h3>
+                  <div className="h-1 w-10 rounded-full" style={{ backgroundColor: activePrimaryColor }} />
+                </div>
 
-                  <div className="mt-12">
-                     <p className="text-muted-foreground leading-relaxed text-lg whitespace-pre-line">
-                       {employee.bio}
-                     </p>
-                  </div>
+                <div className="mt-12">
+                  <p className="text-muted-foreground leading-relaxed text-lg whitespace-pre-line">
+                    {employee.bio}
+                  </p>
+                </div>
               </div>
             )}
 
             {/* Skills & Expertise */}
             {activeTab === 'overview' && employee.skills && employee.skills.length > 0 && (
-                <div className="bg-card border border-border rounded-[2.5rem] p-4 sm:p-8 md:p-10 shadow-sm animate-in fade-in slide-in-from-bottom-5 duration-700">
-                    <h3 className="text-xl font-black mb-6 flex items-center gap-2">
-                      <Briefcase size={24} style={{ color: activePrimaryColor }} /> Skills & Expertise
-                    </h3>
+              <div className="bg-card border border-border rounded-[2.5rem] p-4 sm:p-8 md:p-10 shadow-sm animate-in fade-in slide-in-from-bottom-5 duration-700">
+                <h3 className="text-xl font-black mb-6 flex items-center gap-2">
+                  <Briefcase size={24} style={{ color: activePrimaryColor }} /> Skills & Expertise
+                </h3>
 
-                    <div className="flex flex-wrap gap-2">
-                       {employee.skills.map(skill => (
-                        <span
-                          key={skill}
-                          className="px-4 py-2 bg-muted rounded-xl text-sm font-bold border border-border flex items-center gap-2 group"
-                          style={{ borderColor: activePrimaryColor + '40' }}
-                        >
-                          {skill}
-                        </span>
-                      ))}
-                    </div>
+                <div className="flex flex-wrap gap-2">
+                  {employee.skills.map(skill => (
+                    <span
+                      key={skill}
+                      className="px-4 py-2 bg-muted rounded-xl text-sm font-bold border border-border flex items-center gap-2 group"
+                      style={{ borderColor: activePrimaryColor + '40' }}
+                    >
+                      {skill}
+                    </span>
+                  ))}
                 </div>
+              </div>
             )}
 
             {/* Gallery Section */}
             {activeTab === 'overview' && allImages.length > 0 && (
               <div className="bg-card border border-border rounded-[2.5rem] p-4 sm:p-8 md:p-10 shadow-sm animate-in fade-in slide-in-from-bottom-5 duration-800">
                 <h3 className="text-xl font-black flex items-center gap-2 mb-6">
-                   <Briefcase size={24} style={{ color: activePrimaryColor }} /> My Gallery
+                  <Briefcase size={24} style={{ color: activePrimaryColor }} /> My Gallery
                 </h3>
                 <div
                   ref={galleryRef}
@@ -826,10 +834,10 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
       {/* QR Code Modal */}
       {showQR && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-6 animate-in fade-in duration-300"
-            onClick={() => setShowQR(false)}
+          onClick={() => setShowQR(false)}
         >
           <div className="bg-card border border-border rounded-2xl p-4 sm:p-8 max-w-md w-full animate-in zoom-in-90 fade-in duration-500"
-              onClick={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-6">
               <h3 className="text-2xl font-black tracking-tighter text-foreground">QR Code</h3>
@@ -866,7 +874,7 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
       {/* Image Lightbox */}
       {selectedImageIndex !== null && (
         <div className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-6 animate-in fade-in duration-300"
-            onClick={() => setSelectedImageIndex(null)}
+          onClick={() => setSelectedImageIndex(null)}
         >
           <button
             onClick={() => setSelectedImageIndex(null)}
@@ -900,7 +908,7 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
           )}
 
           <div className="relative max-w-5xl max-h-[90vh] w-full h-full animate-in zoom-in-95 duration-500"
-              onClick={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
           >
             <img
               src={getImageUrl(allImages[selectedImageIndex])}
@@ -910,6 +918,17 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
           </div>
         </div>
       )}
+
+      <FileViewerModal
+        isOpen={!!selectedDoc}
+        onClose={() => setSelectedDoc(null)}
+        fileUrl={selectedDoc?.url}
+        fileName={selectedDoc?.originalName || selectedDoc?.name || ''}
+        mimeType={selectedDoc?.mimeType}
+        fileSize={selectedDoc?.size}
+        uploadDate={selectedDoc?.uploadDate}
+        publicId={selectedDoc?.publicId}
+      />
     </div>
   );
 }

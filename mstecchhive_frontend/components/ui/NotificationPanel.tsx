@@ -100,7 +100,7 @@ function NotificationItem({ notification, onMarkRead, onDelete }: NotificationIt
         {senderName && (
           <p className="text-xs text-yellow-500/80 mt-0.5">From: {senderName}</p>
         )}
-        <p className="text-xs text-zinc-400 mt-1 leading-relaxed line-clamp-2">
+        <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
           {message}
         </p>
         <p className="text-[10px] text-zinc-600 mt-1.5">{formatRelativeTime(createdAt)}</p>
@@ -143,6 +143,13 @@ export function NotificationPanel() {
   } = useNotifications();
 
   const panelRef = useRef<HTMLDivElement>(null);
+  const [filter, setFilter] = React.useState<'all' | 'unread' | 'read'>('all');
+
+  const filteredNotifications = notifications.filter(notif => {
+    if (filter === 'unread') return !notif.isRead;
+    if (filter === 'read') return notif.isRead;
+    return true;
+  });
 
   // Close on outside click
   useEffect(() => {
@@ -229,9 +236,24 @@ export function NotificationPanel() {
         {/* Filter tabs */}
         <div className="flex gap-1 px-4 py-2.5 border-b border-zinc-800/60 flex-shrink-0 bg-zinc-900/40">
           <span className="text-xs font-semibold text-zinc-400 self-center mr-2">Filter:</span>
-          <button className="px-2.5 py-1 text-xs font-medium bg-yellow-500 text-black rounded-md">All</button>
-          <button className="px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-md transition-colors">Unread</button>
-          <button className="px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-md transition-colors">Read</button>
+          <button 
+            onClick={() => setFilter('all')} 
+            className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${filter === 'all' ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:text-white hover:bg-zinc-800'}`}
+          >
+            All
+          </button>
+          <button 
+            onClick={() => setFilter('unread')} 
+            className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${filter === 'unread' ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:text-white hover:bg-zinc-800'}`}
+          >
+            Unread
+          </button>
+          <button 
+            onClick={() => setFilter('read')} 
+            className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${filter === 'read' ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:text-white hover:bg-zinc-800'}`}
+          >
+            Read
+          </button>
         </div>
 
         {/* Notifications List */}
@@ -242,18 +264,22 @@ export function NotificationPanel() {
             </div>
           )}
 
-          {!isLoading && notifications.length === 0 && (
+          {!isLoading && filteredNotifications.length === 0 && (
             <div className="flex flex-col items-center justify-center py-16 text-center px-6">
               <div className="w-14 h-14 rounded-full bg-zinc-800/80 flex items-center justify-center mb-4">
                 <Bell className="w-6 h-6 text-zinc-600" />
               </div>
-              <p className="text-sm font-semibold text-zinc-400">No notifications yet</p>
-              <p className="text-xs text-zinc-600 mt-1">You&apos;re all caught up! New alerts will appear here.</p>
+              <p className="text-sm font-semibold text-zinc-400">
+                {filter === 'unread' ? 'No unread notifications' : filter === 'read' ? 'No read notifications' : 'No notifications yet'}
+              </p>
+              <p className="text-xs text-zinc-600 mt-1">
+                {filter === 'unread' ? "You've read everything!" : filter === 'read' ? "You haven't marked anything as read yet." : "You're all caught up! New alerts will appear here."}
+              </p>
             </div>
           )}
 
           {!isLoading &&
-            notifications.map(notif => (
+            filteredNotifications.map(notif => (
               <NotificationItem
                 key={notif._id}
                 notification={notif}

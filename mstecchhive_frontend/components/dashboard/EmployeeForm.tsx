@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { employeeService, uploadService, departmentService, type Department } from '@/lib/services';
 import type { Employee, CreateEmployeeData } from '@/types/employee.types';
@@ -11,7 +11,9 @@ import { motion } from 'framer-motion';
 import { Plus, X, Linkedin, Github, Globe, Twitter, Instagram, Facebook, Link2, Save, ArrowLeft, Trash2, AlertTriangle } from 'lucide-react';
 import { ProfileImageUpload } from '@/components/ui/ProfileImageUpload';
 import { ImageGallery } from '@/components/ui/ImageGallery';
+import { ImageCropper } from '@/components/ui/ImageCropper';
 import { useToast, ToastContainer } from '@/components/ui/Toast';
+import { FileViewerModal } from '@/components/ui/FileViewerModal';
 import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { getApiUrl } from '@/lib/config/env';
@@ -97,6 +99,7 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
       paidLeaves: employee?.paidLeaves !== undefined ? employee.paidLeaves : 0,
       basicSalary: employee?.basicSalary !== undefined ? employee.basicSalary : 20000,
       educationalDocuments: employee?.educationalDocuments || [],
+      professionalDocuments: employee?.professionalDocuments || [],
     };
   });
 
@@ -110,7 +113,15 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [skillInput, setSkillInput] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [isUploadingDocs, setIsUploadingDocs] = useState(false);
+  const [isUploadingProfDocs, setIsUploadingProfDocs] = useState(false);
+  const [isUploadingSignature, setIsUploadingSignature] = useState(false);
+  const [selectedSignatureFile, setSelectedSignatureFile] = useState<File | null>(null);
+  const [showSignatureCropper, setShowSignatureCropper] = useState(false);
+  const signatureContainerRef = useRef<HTMLDivElement>(null);
   const [achievementForm, setAchievementForm] = useState({ title: '', description: '', date: '' });
+  
+  const [selectedDoc, setSelectedDoc] = useState<any>(null);
 
   useEffect(() => {
     const fetchDepartments = async () => {
@@ -245,8 +256,31 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
     
     const newDocs = [...(formData.educationalDocuments || [])];
     
+    // Validation: Maximum number of files (e.g., 5 total)
+    if (newDocs.length + files.length > 5) {
+      toast.error('Limit Exceeded', 'You can upload a maximum of 5 educational documents.');
+      return;
+    }
+
+    setIsUploadingDocs(true);
+    
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
+
+      // Validation: File size limit (e.g., 5MB)
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error('File Too Large', `${file.name} is larger than the 5MB limit.`);
+        continue;
+      }
+
+      // Validation: File type (PDF or Image)
+      const isImage = file.type.startsWith('image/');
+      const isPdf = file.type === 'application/pdf';
+      if (!isImage && !isPdf) {
+        toast.error('Invalid File Type', `${file.name} must be a PDF or Image file.`);
+        continue;
+      }
+
       try {
         const response = await uploadService.uploadDocument(file);
         if (response.success && response.data) {
@@ -268,6 +302,7 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
       ...prev,
       educationalDocuments: newDocs
     }));
+    setIsUploadingDocs(false);
   };
 
   const handleRemoveDocument = (index: number) => {
@@ -277,7 +312,82 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
     }));
   };
 
+  const handleProfDocumentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    
+    const newDocs = [...(formData.professionalDocuments || [])];
+    
+    // Validation: Maximum number of files (e.g., 5 total)
+    if (newDocs.length + files.length > 5) {
+      toast.error('Limit Exceeded', 'You can upload a maximum of 5 professional documents.');
+      return;
+    }
+
+    setIsUploadingProfDocs(true);
+    
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+
+      // Validation: File size limit (e.g., 5MB)
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error('File Too Large', `${file.name} is larger than the 5MB limit.`);
+        continue;
+      }
+
+      // Validation: File type (PDF or Image)
+      const isImage = file.type.startsWith('image/');
+      const isPdf = file.type === 'application/pdf';
+      if (!isImage && !isPdf) {
+        toast.error('Invalid File Type', `${file.name} must be a PDF or Image file.`);
+        continue;
+      }
+
+      try {
+        const response = await uploadService.uploadDocument(file);
+        if (response.success && response.data) {
+          newDocs.push({
+            name: file.name.split('.')[0] || 'Document',
+            originalName: file.name,
+            url: response.data.url,
+            size: file.size,
+            mimeType: file.type,
+            uploadDate: new Date().toISOString()
+          });
+        }
+      } catch (err: any) {
+        toast.error('Upload Failed', err.message || 'Failed to upload document');
+      }
+    }
+    
+    setFormData(prev => ({
+      ...prev,
+      professionalDocuments: newDocs
+    }));
+    setIsUploadingProfDocs(false);
+  };
+
+  const handleRemoveProfDocument = (index: number) => {
+    setFormData(prev => ({
+      ...prev,
+      professionalDocuments: prev.professionalDocuments?.filter((_, i) => i !== index) || []
+    }));
+  };
+
   const handleSignatureUpload = async (file: File) => {
+    // Validation: File size limit (e.g., 2MB)
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('File Too Large', 'Signature image must be less than 2MB.');
+      return;
+    }
+
+    // Validation: File type
+    if (!file.type.startsWith('image/')) {
+      toast.error('Invalid File Type', 'Signature must be an image file.');
+      return;
+    }
+
+    setIsUploadingSignature(true);
     try {
       const response = await uploadService.uploadImage(file);
       if (response.success && response.data) {
@@ -289,6 +399,8 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
       }
     } catch (err: any) {
       toast.error('Upload Failed', err.message || 'Failed to upload signature');
+    } finally {
+      setIsUploadingSignature(false);
     }
   };
 
@@ -328,12 +440,17 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
     setIsSubmitting(true);
     setErrors({});
 
+    const submitData = {
+      ...formData,
+      shift: formData.shift === '' ? null : formData.shift,
+    };
+
     try {
       if (mode === 'edit' && employee?._id) {
-        await employeeService.updateEmployee(employee._id, formData);
+        await employeeService.updateEmployee(employee._id, submitData);
         toast.success('Employee Updated', 'Employee has been updated successfully');
       } else {
-        await employeeService.createEmployee(formData);
+        await employeeService.createEmployee(submitData);
         toast.success('Employee Created', 'New employee has been added successfully');
       }
 
@@ -381,22 +498,22 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="container mx-auto px-6 md:px-12 py-12">
+      <div className="container mx-auto px-4 py-4">
         {/* Header */}
-        <div className="mb-8">
+        <div className="mb-3">
           <Button
             variant="secondary"
             onClick={() => onCancel ? onCancel() : router.push('/dashboard/employees')}
-            className="mb-6 flex items-center gap-2"
+            className="mb-2 flex items-center gap-2"
           >
             <ArrowLeft size={18} />
             Back to Employees
           </Button>
-          <div className="mb-8">
-            <h1 className="text-3xl font-bold text-yellow-500 flex items-center gap-2">
+          <div className="mb-3">
+            <h1 className="text-2xl font-bold text-yellow-500 flex items-center gap-2">
               {mode === 'edit' ? 'Edit Employee Details' : 'Add New Employee'}
             </h1>
-            <p className="text-muted-foreground mt-1 text-sm">
+            <p className="text-muted-foreground mt-0.5 text-xs">
               {mode === 'edit' 
                 ? 'Update employee information and profile details'
                 : 'Complete the form below to add a new team member'}
@@ -405,8 +522,8 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
         </div>
 
         {/* Form */}
-        <div className="bg-card/50 backdrop-blur-sm border border-border/50 rounded-3xl p-8 md:p-12 shadow-2xl">
-          <form onSubmit={handleSubmit} className="space-y-8">
+        <div className="bg-card/50 backdrop-blur-sm border border-border/50 rounded-2xl p-4 md:p-6 shadow-2xl">
+          <form onSubmit={handleSubmit} className="space-y-4">
             {errors.submit && (
               <div className="bg-destructive/10 border border-destructive/20 text-destructive px-6 py-4 rounded-2xl text-sm font-medium">
                 {errors.submit}
@@ -535,7 +652,7 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
                 </label>
                 <select
                   name="shift"
-                  value={formData.shift}
+                  value={formData.shift || ''}
                   onChange={handleChange}
                   className="w-full px-4 py-3 border border-border/50 rounded-2xl focus:outline-none focus:ring-2 focus:ring-primary bg-background/50 text-foreground transition-all"
                 >
@@ -816,9 +933,9 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
             </div>
 
             {/* Employment & Role Details */}
-            <div className="border-t border-border/50 pt-8 space-y-6">
-              <h3 className="text-xl font-bold text-yellow-500">Employment & Role Details</h3>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="border-t border-border/50 pt-4 space-y-3">
+              <h3 className="text-lg font-bold text-yellow-500">Employment & Role Details</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                   <label className="block text-sm font-bold uppercase tracking-wider text-muted-foreground mb-3">
                     Business Role
@@ -852,58 +969,6 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
                   </select>
                 </div>
                 <div>
-                  <Input
-                    label="Designation"
-                    name="designation"
-                    value={formData.designation}
-                    onChange={handleChange}
-                    className="bg-background/50 border-border/50"
-                  />
-                </div>
-                <div>
-                  <Input
-                    label="Secondary Employee ID"
-                    name="employeeId"
-                    value={formData.employeeId}
-                    onChange={handleChange}
-                    placeholder="Reference Employee ID"
-                    className="bg-background/50 border-border/50"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div>
-                  <Input
-                    label="Branch"
-                    name="branch"
-                    value={formData.branch}
-                    onChange={handleChange}
-                    className="bg-background/50 border-border/50"
-                  />
-                </div>
-                <div>
-                  <Input
-                    label="Category"
-                    name="category"
-                    value={formData.category}
-                    onChange={handleChange}
-                    className="bg-background/50 border-border/50"
-                  />
-                </div>
-                <div>
-                  <Input
-                    label="Scale"
-                    name="scale"
-                    value={formData.scale}
-                    onChange={handleChange}
-                    className="bg-background/50 border-border/50"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div>
                   <label className="block text-sm font-bold uppercase tracking-wider text-muted-foreground mb-3">
                     Pay Mode
                   </label>
@@ -919,39 +984,9 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
                     <option value="">None</option>
                   </select>
                 </div>
-                <div>
-                  <Input
-                    label="Work Location"
-                    name="workLocation"
-                    value={formData.workLocation}
-                    onChange={handleChange}
-                    className="bg-background/50 border-border/50"
-                  />
-                </div>
-                <div>
-                  <Input
-                    label="Company Address"
-                    name="companyAddress"
-                    value={formData.companyAddress}
-                    onChange={handleChange}
-                    className="bg-background/50 border-border/50"
-                  />
-                </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div>
-                  <label className="block text-sm font-bold uppercase tracking-wider text-muted-foreground mb-3">
-                    Date of Joining
-                  </label>
-                  <Input
-                    type="date"
-                    name="dateOfJoining"
-                    value={formData.dateOfJoining}
-                    onChange={handleChange}
-                    className="bg-background/50 border-border/50"
-                  />
-                </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                   <label className="block text-sm font-bold uppercase tracking-wider text-muted-foreground mb-3">
                     Confirmation Date
@@ -994,8 +1029,8 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
             </div>
 
             {/* Personal & Contact Information */}
-            <div className="border-t border-border/50 pt-8 space-y-6">
-              <h3 className="text-xl font-bold text-yellow-500">Personal & Contact Info</h3>
+            <div className="border-t border-border/50 pt-4 space-y-3">
+              <h3 className="text-lg font-bold text-yellow-500">Personal & Contact Info</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div>
                   <ValidatedField
@@ -1087,8 +1122,8 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
             </div>
 
             {/* Financials & Accounts */}
-            <div className="border-t border-border/50 pt-8 space-y-6">
-              <h3 className="text-xl font-bold text-yellow-500">Bank & Account Details</h3>
+            <div className="border-t border-border/50 pt-4 space-y-3">
+              <h3 className="text-lg font-bold text-yellow-500">Bank & Account Details</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div>
                   <ValidatedField
@@ -1159,90 +1194,9 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
                 </div>
                 <div>
                   <Input
-                    type="number"
-                    label="Basic Salary"
-                    name="basicSalary"
-                    value={formData.basicSalary}
-                    onChange={handleChange}
-                    className="bg-background/50 border-border/50"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Attendance Related Configuration */}
-            <div className="border-t border-border/50 pt-8 space-y-6">
-              <h3 className="text-xl font-bold text-yellow-500">Attendance Configuration</h3>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                <div>
-                  <Input
-                    label="Weekly Off Day"
-                    name="weeklyOff"
-                    value={formData.weeklyOff}
-                    onChange={handleChange}
-                    placeholder="e.g. Sunday"
-                    className="bg-background/50 border-border/50"
-                  />
-                </div>
-                <div>
-                  <Input
-                    type="number"
-                    label="Days Off"
-                    name="daysOff"
-                    value={formData.daysOff}
-                    onChange={handleChange}
-                    className="bg-background/50 border-border/50"
-                  />
-                </div>
-                <div>
-                  <Input
-                    type="number"
-                    label="Paid Holidays"
-                    name="paidHolidays"
-                    value={formData.paidHolidays}
-                    onChange={handleChange}
-                    className="bg-background/50 border-border/50"
-                  />
-                </div>
-                <div>
-                  <Input
-                    type="number"
-                    label="Unpaid Holidays"
-                    name="unpaidHolidays"
-                    value={formData.unpaidHolidays}
-                    onChange={handleChange}
-                    className="bg-background/50 border-border/50"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                <div>
-                  <Input
-                    type="number"
-                    label="Absent Days"
-                    name="absentDays"
-                    value={formData.absentDays}
-                    onChange={handleChange}
-                    className="bg-background/50 border-border/50"
-                  />
-                </div>
-                <div>
-                  <Input
-                    type="number"
-                    label="Compensable Days"
-                    name="compensableDays"
-                    value={formData.compensableDays}
-                    onChange={handleChange}
-                    className="bg-background/50 border-border/50"
-                  />
-                </div>
-                <div>
-                  <Input
-                    type="number"
-                    label="Paid Leaves"
-                    name="paidLeaves"
-                    value={formData.paidLeaves}
+                    label="Branch"
+                    name="branch"
+                    value={formData.branch}
                     onChange={handleChange}
                     className="bg-background/50 border-border/50"
                   />
@@ -1251,20 +1205,20 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
             </div>
 
             {/* Signature & Documents */}
-            <div className="border-t border-border/50 pt-8 space-y-6">
-              <h3 className="text-xl font-bold text-yellow-500">Documents & Signatures</h3>
+            <div className="border-t border-border/50 pt-2 space-y-2">
+              <h3 className="text-xs font-bold text-yellow-500">Documents & Signatures</h3>
               
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {/* Digital Signature */}
-                <div className="bg-background/30 p-6 rounded-3xl border border-border/50 space-y-4">
-                  <h4 className="font-bold text-foreground">Digital Signature</h4>
+                <div ref={signatureContainerRef} className="bg-background/30 p-3 rounded-xl border border-border/50 space-y-2 text-xs relative">
+                  <h4 className="font-bold text-foreground text-xs">Digital Signature</h4>
                   {formData.digitalSignature ? (
-                    <div className="space-y-4">
-                      <div className="bg-white p-4 rounded-2xl inline-block border border-border">
+                    <div className="space-y-2">
+                      <div className="bg-white p-2 rounded-xl inline-block border border-border">
                         <img 
                           src={formData.digitalSignature} 
                           alt="Signature Preview" 
-                          className="h-20 object-contain"
+                          className="h-12 object-contain"
                         />
                       </div>
                       <div>
@@ -1272,7 +1226,7 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
                           type="button"
                           variant="secondary"
                           onClick={() => setFormData(prev => ({ ...prev, digitalSignature: null }))}
-                          className="text-xs text-destructive hover:bg-destructive/10"
+                          className="text-[10px] text-destructive hover:bg-destructive/10 py-1 px-2 h-auto"
                         >
                           Remove Signature
                         </Button>
@@ -1286,7 +1240,18 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
                         id="digitalSignatureInput"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
-                          if (file) handleSignatureUpload(file);
+                          if (file) {
+                            if (file.size > 2 * 1024 * 1024) {
+                              toast.error('File Too Large', 'Signature image must be less than 2MB.');
+                              return;
+                            }
+                            if (!file.type.startsWith('image/')) {
+                              toast.error('Invalid File Type', 'Signature must be an image file.');
+                              return;
+                            }
+                            setSelectedSignatureFile(file);
+                            setShowSignatureCropper(true);
+                          }
                         }}
                         className="hidden"
                       />
@@ -1294,37 +1259,63 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
                         type="button"
                         variant="secondary"
                         onClick={() => document.getElementById('digitalSignatureInput')?.click()}
-                        className="w-full py-6 border-dashed border-2 rounded-2xl flex flex-col items-center gap-2"
+                        disabled={isUploadingSignature}
+                        className="w-full py-2 border-dashed border border-border/50 rounded-xl flex flex-col items-center gap-1 text-xs"
                       >
-                        <span>Upload Signature Image</span>
-                        <span className="text-[10px] text-muted-foreground">PNG or JPG with transparent/white background</span>
+                        {isUploadingSignature ? (
+                          <span className="flex items-center gap-1.5">
+                            <div className="animate-spin rounded-full h-3.5 w-3.5 border-2 border-primary border-t-transparent" />
+                            Uploading...
+                          </span>
+                        ) : (
+                          <>
+                            <span>Upload Signature Image</span>
+                            <span className="text-[9px] text-muted-foreground">PNG or JPG</span>
+                          </>
+                        )}
                       </Button>
                     </div>
                   )}
+
+                  <ImageCropper
+                    isOpen={showSignatureCropper}
+                    onClose={() => {
+                      setShowSignatureCropper(false);
+                      setSelectedSignatureFile(null);
+                    }}
+                    onCrop={(croppedFile) => {
+                      handleSignatureUpload(croppedFile);
+                      setShowSignatureCropper(false);
+                      setSelectedSignatureFile(null);
+                    }}
+                    aspectRatio={2.5}
+                    title="Crop Signature"
+                    initialFile={selectedSignatureFile}
+                    triggerRef={signatureContainerRef}
+                  />
                 </div>
 
                 {/* Educational Documents */}
-                <div className="bg-background/30 p-6 rounded-3xl border border-border/50 space-y-4">
-                  <h4 className="font-bold text-foreground">Educational Documents</h4>
-                  <div className="space-y-3">
+                <div className="bg-background/30 p-3 rounded-xl border border-border/50 space-y-2 text-xs">
+                  <h4 className="font-bold text-foreground text-xs">Educational Documents</h4>
+                  <div className="space-y-2">
                     {formData.educationalDocuments && formData.educationalDocuments.length > 0 && (
-                      <div className="space-y-2">
+                      <div className="space-y-1">
                         {formData.educationalDocuments.map((doc, index) => (
-                          <div key={index} className="flex items-center justify-between bg-card border border-border/50 px-4 py-2 rounded-xl text-sm">
-                            <a 
-                              href={doc.url} 
-                              target="_blank" 
-                              rel="noreferrer" 
-                              className="text-primary hover:underline font-medium truncate max-w-[200px]"
+                          <div key={index} className="flex items-center justify-between bg-card border border-border/50 px-3 py-1 rounded-lg text-[11px]">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedDoc(doc)}
+                              className="text-primary hover:underline font-medium truncate max-w-[150px] text-left"
                             >
                               {doc.originalName || doc.name}
-                            </a>
+                            </button>
                             <button
                               type="button"
                               onClick={() => handleRemoveDocument(index)}
-                              className="text-destructive hover:text-destructive/80 transition-colors p-1"
+                              className="text-destructive hover:text-destructive/80 transition-colors p-0.5"
                             >
-                              <X size={16} />
+                              <X size={12} />
                             </button>
                           </div>
                         ))}
@@ -1334,6 +1325,7 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
                       <input
                         type="file"
                         multiple
+                        accept="image/*,application/pdf"
                         id="eduDocsInput"
                         onChange={handleDocumentUpload}
                         className="hidden"
@@ -1342,10 +1334,79 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
                         type="button"
                         variant="secondary"
                         onClick={() => document.getElementById('eduDocsInput')?.click()}
-                        className="w-full py-6 border-dashed border-2 rounded-2xl flex flex-col items-center gap-2"
+                        disabled={isUploadingDocs}
+                        className="w-full py-2 border-dashed border border-border/50 rounded-xl flex flex-col items-center gap-1 text-xs"
                       >
-                        <span>Upload PDF or Image Document(s)</span>
+                        {isUploadingDocs ? (
+                          <span className="flex items-center gap-1.5">
+                            <div className="animate-spin rounded-full h-3.5 w-3.5 border-2 border-primary border-t-transparent" />
+                            Uploading...
+                          </span>
+                        ) : (
+                          <span>Upload PDF or Image Document(s)</span>
+                        )}
                       </Button>
+                      <p className="text-[10px] text-muted-foreground mt-1.5 text-center">
+                        Only images/PDFs are allowed
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Professional Documents */}
+                <div className="bg-background/30 p-3 rounded-xl border border-border/50 space-y-2 text-xs">
+                  <h4 className="font-bold text-foreground text-xs">Professional Documents</h4>
+                  <div className="space-y-2">
+                    {formData.professionalDocuments && formData.professionalDocuments.length > 0 && (
+                      <div className="space-y-1">
+                        {formData.professionalDocuments.map((doc, index) => (
+                          <div key={index} className="flex items-center justify-between bg-card border border-border/50 px-3 py-1 rounded-lg text-[11px]">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedDoc(doc)}
+                              className="text-primary hover:underline font-medium truncate max-w-[150px] text-left"
+                            >
+                              {doc.originalName || doc.name}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveProfDocument(index)}
+                              className="text-destructive hover:text-destructive/80 transition-colors p-0.5"
+                            >
+                              <X size={12} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div>
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/*,application/pdf"
+                        id="profDocsInput"
+                        onChange={handleProfDocumentUpload}
+                        className="hidden"
+                      />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => document.getElementById('profDocsInput')?.click()}
+                        disabled={isUploadingProfDocs}
+                        className="w-full py-2 border-dashed border border-border/50 rounded-xl flex flex-col items-center gap-1 text-xs"
+                      >
+                        {isUploadingProfDocs ? (
+                          <span className="flex items-center gap-1.5">
+                            <div className="animate-spin rounded-full h-3.5 w-3.5 border-2 border-primary border-t-transparent" />
+                            Uploading...
+                          </span>
+                        ) : (
+                          <span>Upload PDF or Image Document(s)</span>
+                        )}
+                      </Button>
+                      <p className="text-[10px] text-muted-foreground mt-1.5 text-center">
+                        Only images/PDFs are allowed
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -1353,38 +1414,41 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
             </div>
 
              {/* Action Buttons */}
-            <div className="flex flex-col md:flex-row gap-4 pt-6 border-t border-border">
+            <div className="flex flex-col md:flex-row gap-2 pt-3 border-t border-border">
               {mode === 'edit' && isAdmin && (
                 <Button
                   type="button"
                   variant="secondary"
+                  size="sm"
                   onClick={() => setShowDeleteModal(true)}
-                  className="text-destructive hover:text-white hover:bg-destructive border-destructive/20"
+                  className="text-destructive hover:text-white hover:bg-destructive border-destructive/20 text-xs py-1 px-3 h-9"
                   disabled={isSubmitting || isDeleting}
                 >
-                  <Trash2 size={18} className="mr-2" />
+                  <Trash2 size={14} className="mr-1" />
                   Delete Employee
                 </Button>
               )}
               
-              <div className="flex-1 flex gap-4">
+              <div className="flex-1 flex gap-2">
                 <Button
                   type="button"
                   variant="secondary"
+                  size="sm"
                   onClick={() => onCancel ? onCancel() : router.push('/dashboard/employees')}
                   disabled={isSubmitting || isDeleting}
-                  className="flex-1"
+                  className="flex-1 text-xs py-1 h-9"
                 >
                   Cancel
                 </Button>
                 <Button
                   type="submit"
                   variant="primary"
+                  size="sm"
                   isLoading={isSubmitting}
                   disabled={isDeleting}
-                  className="flex-1 flex items-center justify-center gap-2"
+                  className="flex-1 flex items-center justify-center gap-1.5 text-xs py-1 h-9"
                 >
-                  <Save size={18} />
+                  <Save size={14} />
                   {mode === 'edit' ? 'Update Employee' : 'Create Employee'}
                 </Button>
               </div>
@@ -1455,6 +1519,16 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
 
       {/* Toast Container */}
       <ToastContainer toasts={toast.toasts} onClose={toast.removeToast} />
+      <FileViewerModal
+        isOpen={!!selectedDoc}
+        onClose={() => setSelectedDoc(null)}
+        fileUrl={selectedDoc?.url}
+        fileName={selectedDoc?.originalName || selectedDoc?.name || ''}
+        mimeType={selectedDoc?.mimeType}
+        fileSize={selectedDoc?.size}
+        uploadDate={selectedDoc?.uploadDate}
+        publicId={selectedDoc?.publicId}
+      />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import express from 'express';
 import multer from 'multer';
-import { uploadImage, uploadDocument } from '../controllers/uploadController.js';
+import { uploadImage, uploadDocument, viewFile } from '../controllers/uploadController.js';
 import { protect, authorize } from '../middleware/auth.js';
 import { upload, uploadDocument as uploadDoc } from '../config/cloudinary.js';
 import { uploadLimiter } from '../middleware/rateLimiter.js';
@@ -133,5 +133,8 @@ router.post('/document', uploadLimiter, (req, res, next) => {
     next();
   });
 }, uploadDocument);
+
+// View file route
+router.get('/view-file', viewFile);
 
 export default router;

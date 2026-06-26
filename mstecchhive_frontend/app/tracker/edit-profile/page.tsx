@@ -13,6 +13,7 @@ import { useToast, ToastContainer } from '@/components/ui/Toast';
 import { Button } from '@/components/ui/Button';
 import { ValidatedField } from '@/components/ui/ValidatedField';
 import { DocumentPreviewModal } from '@/components/ui/DocumentPreviewModal';
+import { FileViewerModal } from '@/components/ui/FileViewerModal';
 import { ImageCropper } from '@/components/ui/ImageCropper';
 import { ImageGallery } from '@/components/ui/ImageGallery';
 
@@ -38,6 +39,7 @@ function buildInitialState(employee: Employee) {
       twitter: employee.socialLinks?.twitter || '',
       instagram: employee.socialLinks?.instagram || '',
       facebook: employee.socialLinks?.facebook || '',
+      portfolio: employee.socialLinks?.portfolio || '',
     },
     skills: employee.skills?.join(', ') || '',
     phoneNumber: employee.phoneNumber || '',
@@ -84,6 +86,8 @@ export default function EditProfilePage() {
   const [cropperOpen, setCropperOpen] = useState(false);
   const [cropperTarget, setCropperTarget] = useState<'profile' | 'cover' | null>(null);
   const [cropperFile, setCropperFile] = useState<File | null>(null);
+
+  const [selectedDoc, setSelectedDoc] = useState<any>(null);
 
   const profileInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
@@ -280,7 +284,22 @@ export default function EditProfilePage() {
   const handleEduDocsUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
-    setPendingFile(files[0]);
+    
+    const file = files[0];
+    const isAllowed = file.type.startsWith('image/') || file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (!isAllowed) {
+      toast.error('Invalid File Type', 'Only image and PDF files are allowed.');
+      e.target.value = '';
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('File Too Large', 'This file exceeds the 5MB limit. Please upload files below 5MB.');
+      e.target.value = '';
+      return;
+    }
+
+    setPendingFile(file);
     setPreviewType('educational');
     setPreviewOpen(true);
   };
@@ -293,7 +312,22 @@ export default function EditProfilePage() {
   const handleProfDocsUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
-    setPendingFile(files[0]);
+
+    const file = files[0];
+    const isAllowed = file.type.startsWith('image/') || file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (!isAllowed) {
+      toast.error('Invalid File Type', 'Only image and PDF files are allowed.');
+      e.target.value = '';
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('File Too Large', 'This file exceeds the 5MB limit. Please upload files below 5MB.');
+      e.target.value = '';
+      return;
+    }
+
+    setPendingFile(file);
     setPreviewType('professional');
     setPreviewOpen(true);
   };
@@ -408,18 +442,22 @@ export default function EditProfilePage() {
         payload.skills = formData.skills.split(',').map((s: string) => s.trim()).filter(Boolean);
       }
 
-      await employeeAuthService.updateProfile(payload);
+      const response = await employeeAuthService.updateProfile(payload);
       toast.success('Profile Updated', 'Your profile details have been successfully saved.');
       localStorage.removeItem(CACHE_KEY);
 
       // Update stored user
-      const updatedUser = {
-        ...employee,
-        ...payload,
-        socialLinks: { ...employee.socialLinks, ...payload.socialLinks },
-        themePreferences: { ...employee.themePreferences, ...payload.themePreferences },
-      };
-      localStorage.setItem('tracker_user', JSON.stringify(updatedUser));
+      if (response && response.success && response.data) {
+        localStorage.setItem('tracker_user', JSON.stringify(response.data));
+      } else {
+        const updatedUser = {
+          ...employee,
+          ...payload,
+          socialLinks: { ...employee.socialLinks, ...payload.socialLinks },
+          themePreferences: { ...employee.themePreferences, ...payload.themePreferences },
+        };
+        localStorage.setItem('tracker_user', JSON.stringify(updatedUser));
+      }
 
       // Navigate back to dashboard profile tab
       localStorage.setItem('employeeTrackerTab', 'Profile');
@@ -1035,14 +1073,13 @@ export default function EditProfilePage() {
                   <div className="space-y-2">
                     {formData.educationalDocuments.map((doc: any, index: number) => (
                       <div key={index} className="flex items-center justify-between bg-zinc-800/40 border border-white/5 px-3 py-2 rounded-xl text-xs">
-                        <a 
-                          href={doc.url} 
-                          target="_blank" 
-                          rel="noreferrer" 
-                          className="text-yellow-500 hover:underline font-medium truncate max-w-[180px]"
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDoc(doc)}
+                          className="text-yellow-500 hover:underline font-medium truncate max-w-[180px] text-left"
                         >
                           {doc.originalName || doc.name}
-                        </a>
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleRemoveEduDoc(index)}
@@ -1059,6 +1096,7 @@ export default function EditProfilePage() {
                   <input
                     type="file"
                     multiple
+                    accept="image/*,application/pdf"
                     ref={eduDocsInputRef}
                     onChange={handleEduDocsUpload}
                     className="hidden"
@@ -1073,6 +1111,9 @@ export default function EditProfilePage() {
                   >
                     {isUploadingEdu ? 'Uploading...' : 'Upload Educational Document(s)'}
                   </Button>
+                  <p className="text-[10px] text-muted-foreground mt-1.5 text-center">
+                    Only images/PDFs are allowed
+                  </p>
                 </div>
               </div>
 
@@ -1086,14 +1127,13 @@ export default function EditProfilePage() {
                   <div className="space-y-2">
                     {formData.professionalDocuments.map((doc: any, index: number) => (
                       <div key={index} className="flex items-center justify-between bg-zinc-800/40 border border-white/5 px-3 py-2 rounded-xl text-xs">
-                        <a 
-                          href={doc.url} 
-                          target="_blank" 
-                          rel="noreferrer" 
-                          className="text-yellow-500 hover:underline font-medium truncate max-w-[180px]"
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDoc(doc)}
+                          className="text-yellow-500 hover:underline font-medium truncate max-w-[180px] text-left"
                         >
                           {doc.originalName || doc.name}
-                        </a>
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleRemoveProfDoc(index)}
@@ -1110,6 +1150,7 @@ export default function EditProfilePage() {
                   <input
                     type="file"
                     multiple
+                    accept="image/*,application/pdf"
                     ref={profDocsInputRef}
                     onChange={handleProfDocsUpload}
                     className="hidden"
@@ -1124,6 +1165,9 @@ export default function EditProfilePage() {
                   >
                     {isUploadingProf ? 'Uploading...' : 'Upload Professional Document(s)'}
                   </Button>
+                  <p className="text-[10px] text-muted-foreground mt-1.5 text-center">
+                    Only images/PDFs are allowed
+                  </p>
                 </div>
               </div>
 
@@ -1200,6 +1244,7 @@ export default function EditProfilePage() {
               {[
                 { name: 'social.github', icon: <Github size={14} />, field: 'social.github', placeholder: 'https://github.com/…' },
                 { name: 'social.linkedin', icon: <Linkedin size={14} />, field: 'social.linkedin', placeholder: 'https://linkedin.com/in/…' },
+                { name: 'social.portfolio', icon: <Globe size={14} />, field: 'social.portfolio', placeholder: 'https://…' },
                 { name: 'social.twitter', icon: <Twitter size={14} />, field: 'social.twitter', placeholder: 'https://twitter.com/…' },
                 { name: 'social.instagram', icon: <Instagram size={14} />, field: 'social.instagram', placeholder: 'https://instagram.com/…' },
                 { name: 'social.facebook', icon: <Facebook size={14} />, field: 'social.facebook', placeholder: 'https://facebook.com/…' },
@@ -1257,6 +1302,16 @@ export default function EditProfilePage() {
         aspectRatio={cropperTarget === 'profile' ? 1 : 2.5}
         title={cropperTarget === 'profile' ? 'Crop Profile Photo' : 'Crop Cover Photo'}
         initialFile={cropperFile}
+      />
+      <FileViewerModal
+        isOpen={!!selectedDoc}
+        onClose={() => setSelectedDoc(null)}
+        fileUrl={selectedDoc?.url}
+        fileName={selectedDoc?.originalName || selectedDoc?.name || ''}
+        mimeType={selectedDoc?.mimeType}
+        fileSize={selectedDoc?.size}
+        uploadDate={selectedDoc?.uploadDate}
+        publicId={selectedDoc?.publicId}
       />
     </div>
   );

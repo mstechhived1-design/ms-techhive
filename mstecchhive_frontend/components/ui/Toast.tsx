@@ -50,7 +50,7 @@ export function ToastItem({ toast, onClose }: ToastProps) {
       className={`
         relative flex items-start gap-3 p-4 rounded-2xl border backdrop-blur-sm shadow-lg max-w-sm
         ${toastStyles[toast.type]}
-        ${isExiting ? 'animate-out fade-out slide-out-to-right-5 duration-300' : 'animate-in fade-in slide-in-from-right-5 duration-300'}
+        ${isExiting ? 'animate-out fade-out slide-out-to-top-5 duration-300' : 'animate-in fade-in slide-in-from-top-5 duration-300'}
       `}
     >
       <Icon size={20} className="shrink-0 mt-0.5" />
@@ -84,7 +84,7 @@ interface ToastContainerProps {
 
 export function ToastContainer({ toasts, onClose }: ToastContainerProps) {
   return (
-    <div className="fixed top-4 right-4 z-50 space-y-2">
+    <div className="fixed top-6 left-1/2 transform -translate-x-1/2 z-50 flex flex-col items-center gap-2 w-[90%] max-w-sm">
       {toasts.map((toast) => (
         <ToastItem key={toast.id} toast={toast} onClose={onClose} />
       ))}

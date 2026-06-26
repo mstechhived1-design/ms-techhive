@@ -20,7 +20,7 @@ export default function CustomToast({ message, type, onClose, duration = 4000 }:
   if (!message) return null;
 
   return (
-    <div className="fixed top-24 sm:top-1/3 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-[100] w-[90%] max-w-sm transition-all duration-300">
+    <div className="fixed top-6 left-1/2 transform -translate-x-1/2 z-[100] w-[90%] max-w-sm transition-all duration-300">
       <div className={`flex items-center gap-3 p-4 rounded-xl shadow-2xl border backdrop-blur-md ${
         type === 'success' 
           ? 'bg-zinc-900/90 border-green-500/50 text-green-400' 

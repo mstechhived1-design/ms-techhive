@@ -48,7 +48,7 @@ class ApiClient implements IApiClient {
     const apiUrl = config.baseURL || env.apiUrl;
     
     // Validate API URL
-    if (!apiUrl || apiUrl.includes('localhost')) {
+    if (!apiUrl) {
       const isProduction = typeof window !== 'undefined' && 
         window.location.hostname !== 'localhost' && 
         window.location.hostname !== '127.0.0.1' && 
@@ -60,7 +60,7 @@ class ApiClient implements IApiClient {
         console.error('Current API URL:', apiUrl);
         console.error('Please set NEXT_PUBLIC_API_URL in Vercel environment variables');
       } else {
-        console.warn('⚠️ API URL not configured. Using default:', apiUrl || 'http://localhost:5001/api');
+        console.warn('⚠️ API URL not configured. Using default: http://localhost:5001/api');
       }
     }
 
@@ -396,22 +396,22 @@ class ApiClient implements IApiClient {
               }))
             : errorData;
           
-          console.error('API Error:', {
+          console.error('API Error:', JSON.stringify({
             status: statusCode,
             message: errorMessage,
             data: serializedData,
             url: error.config?.url,
             method: error.config?.method,
-          });
+          }, null, 2));
         } catch (serializeError) {
           // If serialization fails, log basic info
-          console.error('API Error:', {
+          console.error('API Error:', JSON.stringify({
             status: statusCode,
             message: errorMessage,
             url: error.config?.url,
             method: error.config?.method,
             note: 'Error data could not be serialized',
-          });
+          }, null, 2));
         }
       }
       

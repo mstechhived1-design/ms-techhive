@@ -12,6 +12,8 @@ import type { Employee } from '@/types/employee.types';
 import { useToast } from '@/components/ui/Toast';
 import { Button } from '@/components/ui/Button';
 import { ValidatedField } from '@/components/ui/ValidatedField';
+import { ProfileImageUpload } from '@/components/ui/ProfileImageUpload';
+import { ImageCropper } from '@/components/ui/ImageCropper';
 
 interface EditProfileModalProps {
   isOpen: boolean;
@@ -42,6 +44,7 @@ function buildInitialState(employee: Employee) {
       twitter: employee.socialLinks?.twitter || '',
       instagram: employee.socialLinks?.instagram || '',
       facebook: employee.socialLinks?.facebook || '',
+      portfolio: employee.socialLinks?.portfolio || '',
     },
     skills: employee.skills?.join(', ') || '',
     // Personal details
@@ -82,6 +85,9 @@ export function EditProfileModal({ isOpen, onClose, employee, onUpdate }: EditPr
   const [isUploadingProfile, setIsUploadingProfile] = useState(false);
   const [isUploadingCover, setIsUploadingCover] = useState(false);
   const [isUploadingSignature, setIsUploadingSignature] = useState(false);
+  const [selectedSignatureFile, setSelectedSignatureFile] = useState<File | null>(null);
+  const [showSignatureCropper, setShowSignatureCropper] = useState(false);
+  const signatureContainerRef = useRef<HTMLDivElement>(null);
 
   const profileInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
@@ -106,9 +112,7 @@ export function EditProfileModal({ isOpen, onClose, employee, onUpdate }: EditPr
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen]);
 
-  const handleProfileImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleProfileImageChange = async (file: File) => {
     setIsUploadingProfile(true);
     try {
       const response = await uploadService.uploadImage(file);
@@ -118,6 +122,7 @@ export function EditProfileModal({ isOpen, onClose, employee, onUpdate }: EditPr
       }
     } catch (err: any) {
       toast.error('Upload Failed', err.message || 'Failed to upload profile image');
+      throw err;
     } finally {
       setIsUploadingProfile(false);
     }
@@ -140,9 +145,7 @@ export function EditProfileModal({ isOpen, onClose, employee, onUpdate }: EditPr
     }
   };
 
-  const handleSignatureUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const uploadSignatureFile = async (file: File) => {
     setIsUploadingSignature(true);
     try {
       const response = await uploadService.uploadImage(file);
@@ -155,6 +158,23 @@ export function EditProfileModal({ isOpen, onClose, employee, onUpdate }: EditPr
     } finally {
       setIsUploadingSignature(false);
     }
+  };
+
+  const handleSignatureUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('File Too Large', 'Signature image must be less than 2MB.');
+      return;
+    }
+    if (!file.type.startsWith('image/')) {
+      toast.error('Invalid File Type', 'Signature must be an image file.');
+      return;
+    }
+
+    setSelectedSignatureFile(file);
+    setShowSignatureCropper(true);
   };
 
   const updateFormData = (newData: typeof formData) => {
@@ -515,40 +535,13 @@ export function EditProfileModal({ isOpen, onClose, employee, onUpdate }: EditPr
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 {/* Profile Photo */}
                 <div className="bg-background/20 border border-border/50 rounded-2xl p-4 flex flex-col items-center text-center space-y-3">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground self-start">
-                    Profile Photo
-                  </span>
-                  <div className="relative group w-24 h-24 rounded-full overflow-hidden border border-border bg-muted flex items-center justify-center">
-                    {formData.profileImage ? (
-                      <img src={formData.profileImage} alt="Profile" className="w-full h-full object-cover" />
-                    ) : (
-                      <User size={32} className="text-muted-foreground" />
-                    )}
-                    {isUploadingProfile && (
-                      <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                        <div className="animate-spin rounded-full h-5 w-5 border-2 border-primary border-t-transparent" />
-                      </div>
-                    )}
-                  </div>
-                  <div>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      ref={profileInputRef}
-                      onChange={handleProfileImageUpload}
-                      className="hidden"
-                    />
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => profileInputRef.current?.click()}
-                      disabled={isUploadingProfile}
-                      className="flex items-center gap-1.5 text-xs py-1 px-3"
-                    >
-                      <Upload size={12} /> {formData.profileImage ? 'Change Image' : 'Upload Image'}
-                    </Button>
-                  </div>
+                  <ProfileImageUpload
+                    currentImage={formData.profileImage}
+                    onImageChange={handleProfileImageChange}
+                    isUploading={isUploadingProfile}
+                    size="sm"
+                    label="Profile Photo"
+                  />
                   <div className="w-full">
                     <ValidatedField
                       as="input"
@@ -618,7 +611,7 @@ export function EditProfileModal({ isOpen, onClose, employee, onUpdate }: EditPr
                 </div>
 
                 {/* Digital Signature */}
-                <div className="bg-background/20 border border-border/50 rounded-2xl p-4 flex flex-col items-center text-center space-y-3">
+                <div ref={signatureContainerRef} className="bg-background/20 border border-border/50 rounded-2xl p-4 flex flex-col items-center text-center space-y-3 relative">
                   <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground self-start">
                     Digital Signature
                   </span>
@@ -667,6 +660,23 @@ export function EditProfileModal({ isOpen, onClose, employee, onUpdate }: EditPr
                       hideCounter
                     />
                   </div>
+
+                  <ImageCropper
+                    isOpen={showSignatureCropper}
+                    onClose={() => {
+                      setShowSignatureCropper(false);
+                      setSelectedSignatureFile(null);
+                    }}
+                    onCrop={(croppedFile) => {
+                      uploadSignatureFile(croppedFile);
+                      setShowSignatureCropper(false);
+                      setSelectedSignatureFile(null);
+                    }}
+                    aspectRatio={2.5}
+                    title="Crop Signature"
+                    initialFile={selectedSignatureFile}
+                    triggerRef={signatureContainerRef}
+                  />
                 </div>
               </div>
             </div>
@@ -726,6 +736,7 @@ export function EditProfileModal({ isOpen, onClose, employee, onUpdate }: EditPr
                 {[
                   { name: 'social.github', icon: <Github size={14} />, field: 'social.github', placeholder: 'https://github.com/…' },
                   { name: 'social.linkedin', icon: <Linkedin size={14} />, field: 'social.linkedin', placeholder: 'https://linkedin.com/in/…' },
+                  { name: 'social.portfolio', icon: <Globe size={14} />, field: 'social.portfolio', placeholder: 'https://…' },
                   { name: 'social.twitter', icon: <Twitter size={14} />, field: 'social.twitter', placeholder: 'https://twitter.com/…' },
                   { name: 'social.instagram', icon: <Instagram size={14} />, field: 'social.instagram', placeholder: 'https://instagram.com/…' },
                   { name: 'social.facebook', icon: <Facebook size={14} />, field: 'social.facebook', placeholder: 'https://facebook.com/…' },

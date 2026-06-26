@@ -122,6 +122,15 @@ function GithubIcon() {
   );
 }
 
+function PortfolioIcon() {
+  return (
+    <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+      <circle cx="24" cy="24" r="24" fill="#F59E0B" />
+      <path d="M32 18H28v-2a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2H16c-1.1 0-2 .9-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V20a2 2 0 0 0-2-2zm-10-2h4v2h-4v-2zm10 14H16V22h16v8z" fill="white" />
+    </svg>
+  );
+}
+
 function PhoneIcon({ color = '#25D366' }: { color?: string }) {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
@@ -517,6 +526,19 @@ export default function ProfileClientView({ employee }: ProfileClientViewProps) 
                   <div>
                     <div className="dvc-label">GitHub</div>
                     <div className="dvc-value" style={{ color: '#24292E' }}>View Profile</div>
+                  </div>
+                </a>
+              </div>
+            )}
+            {sl.portfolio && (
+              <div className="dvc-row">
+                <a href={sl.portfolio} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 14, textDecoration: 'none', width: '100%' }}>
+                  <div className="dvc-icon" style={{ background: '#fef3c7' }}>
+                    <PortfolioIcon />
+                  </div>
+                  <div>
+                    <div className="dvc-label">Portfolio</div>
+                    <div className="dvc-value" style={{ color: '#D97706' }}>View Profile</div>
                   </div>
                 </a>
               </div>

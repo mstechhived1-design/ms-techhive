@@ -11,6 +11,7 @@ interface ImageCropperProps {
   aspectRatio?: number; // width/height ratio, e.g., 1 for square, 16/9 for landscape
   title?: string;
   initialFile?: File | null; // Optional initial file to crop
+  triggerRef?: React.RefObject<HTMLElement | null>; // Ref of the triggering element to align horizontally
 }
 
 interface CropArea {
@@ -33,12 +34,60 @@ export function ImageCropperComponent({
   onCrop, 
   aspectRatio, 
   title = "Crop Image",
-  initialFile = null
+  initialFile = null,
+  triggerRef
 }: ImageCropperProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [imageUrl, setImageUrl] = useState<string>('');
   const [cropArea, setCropArea] = useState<CropArea>({ x: 0, y: 0, width: 200, height: 200 });
   const [imageBounds, setImageBounds] = useState<ImageBounds>({ width: 0, height: 0, left: 0, top: 0 });
+  
+  const [modalLeft, setModalLeft] = useState<string | number>('50%');
+  const [modalTop, setModalTop] = useState<string | number>('50%');
+
+  useEffect(() => {
+    if (isOpen && triggerRef?.current) {
+      const updatePosition = () => {
+        const rect = triggerRef.current!.getBoundingClientRect();
+        const modalWidth = 576; // max-w-xl is 576px
+        const modalHeight = 520; // Approximate height of the modal card
+        const viewportWidth = window.innerWidth;
+        const viewportHeight = window.innerHeight;
+        
+        // Center horizontally on the trigger element
+        const triggerCenter = rect.left + rect.width / 2;
+        let left = triggerCenter - modalWidth / 2;
+        
+        const minLeft = 16;
+        const maxLeft = viewportWidth - modalWidth - 16;
+        left = Math.max(minLeft, Math.min(left, maxLeft));
+        
+        // Center vertically on the trigger element
+        const triggerMiddle = rect.top + rect.height / 2;
+        let top = triggerMiddle - modalHeight / 2;
+        
+        // Clamp top position to stay inside viewport (below navbar, e.g. 70px)
+        const minTop = 70;
+        const maxTop = viewportHeight - modalHeight - 16;
+        top = Math.max(minTop, Math.min(top, maxTop));
+        
+        if (viewportWidth < modalWidth + 32 || viewportHeight < modalHeight + 32) {
+          setModalLeft('50%');
+          setModalTop('50%');
+        } else {
+          setModalLeft(`${left}px`);
+          setModalTop(`${top}px`);
+        }
+      };
+      
+      updatePosition();
+      window.addEventListener('resize', updatePosition);
+      return () => window.removeEventListener('resize', updatePosition);
+    } else {
+      setModalLeft('50%');
+      setModalTop('50%');
+    }
+  }, [isOpen, triggerRef]);
   
   const [dragState, setDragState] = useState<{
     type: 'move' | 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' | null;
@@ -118,10 +167,10 @@ export function ImageCropperComponent({
     const bounds = calculateImageBounds();
     if (bounds) {
       if (aspectRatio) {
-        let w = bounds.width * 0.9;
+        let w = bounds.width;
         let h = w / aspectRatio;
-        if (h > bounds.height * 0.9) {
-          h = bounds.height * 0.9;
+        if (h > bounds.height) {
+          h = bounds.height;
           w = h * aspectRatio;
         }
         const x = (bounds.width - w) / 2;
@@ -355,22 +404,30 @@ export function ImageCropperComponent({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-zinc-950 border border-zinc-800 rounded-3xl p-6 w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-[9999]" onClick={handleClose}>
+      <div 
+        className="bg-zinc-950 border border-zinc-800 rounded-3xl p-6 w-full max-w-xl max-h-[90vh] overflow-hidden flex flex-col shadow-2xl animate-in fade-in zoom-in-95 duration-200 fixed"
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          left: modalLeft,
+          top: modalTop,
+          transform: triggerRef?.current ? 'none' : 'translate(-50%, -50%)',
+        }}
+      >
           {/* Header */}
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-yellow-500/10 border border-yellow-500/20 flex items-center justify-center">
-                <Crop className="text-yellow-500" size={20} />
+              <div className="w-8 h-8 rounded-lg bg-yellow-500/10 border border-yellow-500/20 flex items-center justify-center">
+                <Crop className="text-yellow-500" size={16} />
               </div>
-              <h2 className="text-xl font-black text-white">{title}</h2>
+              <h2 className="text-base font-black text-white">{title}</h2>
             </div>
             <button
               type="button"
               onClick={handleClose}
-              className="w-10 h-10 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 flex items-center justify-center transition-colors text-zinc-400 hover:text-white"
+              className="w-8 h-8 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 flex items-center justify-center transition-colors text-zinc-400 hover:text-white"
             >
-              <X size={18} />
+              <X size={14} />
             </button>
           </div>
 
@@ -381,15 +438,15 @@ export function ImageCropperComponent({
               <div
                 onDrop={handleDrop}
                 onDragOver={handleDragOver}
-                className="border-2 border-dashed border-zinc-800 hover:border-yellow-500/50 rounded-2xl p-12 text-center transition-colors cursor-pointer bg-zinc-900/30"
+                className="border-2 border-dashed border-zinc-800 hover:border-yellow-500/50 rounded-2xl p-8 text-center transition-colors cursor-pointer bg-zinc-900/30"
                 onClick={() => fileInputRef.current?.click()}
               >
-                <Upload className="text-zinc-500 mx-auto mb-4" size={48} />
-                <h3 className="text-lg font-bold text-zinc-300 mb-2">
-                  Drop your image here or click to browse
+                <Upload className="text-zinc-500 mx-auto mb-3" size={32} />
+                <h3 className="text-sm font-bold text-zinc-300 mb-1">
+                  Drop image here or click to browse
                 </h3>
-                <p className="text-zinc-500 text-sm">
-                  Supports JPG, PNG, GIF up to 10MB
+                <p className="text-zinc-500 text-[10px]">
+                  JPG, PNG up to 10MB
                 </p>
                 <input
                   ref={fileInputRef}
@@ -403,7 +460,7 @@ export function ImageCropperComponent({
               /* Crop Interface */
               <div className="space-y-4">
                 {/* Image Container */}
-                <div className="relative bg-zinc-900 rounded-2xl overflow-hidden flex items-center justify-center" style={{ height: '400px' }}>
+                <div className="relative bg-zinc-900 rounded-2xl overflow-hidden flex items-center justify-center" style={{ height: '300px' }}>
                   <img
                     ref={imageRef}
                     src={imageUrl}
@@ -574,7 +631,6 @@ export function ImageCropperComponent({
               </div>
             )}
           </div>
-          
           <canvas ref={canvasRef} className="hidden" />
       </div>
     </div>

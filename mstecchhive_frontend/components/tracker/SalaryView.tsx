@@ -98,7 +98,8 @@ export default function SalaryView({ token, backendUrl }: { token: string, backe
   const baseSalary = salaryStructure?.baseSalary || 0;
   const allowances = salaryStructure?.allowances || 0;
   const deductions = salaryStructure?.deductions || 0;
-  const netSalary = baseSalary + allowances - deductions;
+  const monthlyBonus = salaryStructure?.monthlyBonus || 0;
+  const netSalary = baseSalary + allowances + monthlyBonus - deductions;
 
   return (
     <div className="space-y-6">
@@ -132,6 +133,10 @@ export default function SalaryView({ token, backendUrl }: { token: string, backe
             <div className="flex justify-between items-center pb-2 border-b border-zinc-700">
               <span className="text-gray-400">Allowances</span>
               <span className="text-green-400 font-semibold">+₹{allowances.toLocaleString()}</span>
+            </div>
+            <div className="flex justify-between items-center pb-2 border-b border-zinc-700">
+              <span className="text-gray-400">Monthly Bonus</span>
+              <span className="text-green-400 font-semibold">+₹{monthlyBonus.toLocaleString()}</span>
             </div>
             <div className="flex justify-between items-center pb-2 border-b border-zinc-700">
               <span className="text-gray-400">Deductions</span>

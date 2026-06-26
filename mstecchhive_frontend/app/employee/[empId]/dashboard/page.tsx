@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { ImageCropper } from '@/components/ui/ImageCropper';
 import { employeeAuthService } from '@/lib/services';
 import { uploadService } from '@/lib/services/upload.service';
 import Link from 'next/link';
@@ -66,11 +67,14 @@ export default function EmployeeDashboard() {
   // Form State for Editing
   const [formData, setFormData] = useState<Partial<Employee>>({});
   const [skillInput, setSkillInput] = useState('');
+  const [showCropper, setShowCropper] = useState(false);
+  const [cropperFile, setCropperFile] = useState<File | null>(null);
 
   // Refs for file inputs
   const profileImageInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const coverImageInputRef = useRef<HTMLInputElement>(null);
+  const profileImageContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     fetchEmployeeData();
@@ -211,19 +215,27 @@ export default function EmployeeDashboard() {
     }));
   };
 
-  const handleProfileImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleProfileImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      try {
-        setSaving(true);
-        const file = e.target.files[0];
-        const { url } = await uploadService.uploadFile(file, 'profile');
-        setFormData(prev => ({ ...prev, profileImage: url }));
-      } catch (error) {
-        console.error('Upload failed', error);
-        alert('Failed to upload image');
-      } finally {
-        setSaving(false);
+      setCropperFile(e.target.files[0]);
+      setShowCropper(true);
+    }
+  };
+
+  const handleCropComplete = async (croppedFile: File) => {
+    try {
+      setSaving(true);
+      const response = await uploadService.uploadImage(croppedFile);
+      if (response.success && response.data) {
+        setFormData(prev => ({ ...prev, profileImage: response.data.url }));
+        setShowCropper(false);
+        setCropperFile(null);
       }
+    } catch (error) {
+      console.error('Upload failed', error);
+      alert('Failed to upload image');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -447,7 +459,7 @@ export default function EmployeeDashboard() {
               
               <div className="relative z-10 flex flex-col items-center text-center mt-8">
                 {/* Profile Picture */}
-                <div className="relative mb-6 group-image">
+                <div ref={profileImageContainerRef} className="relative mb-6 group-image">
                   <div className="w-40 h-40 rounded-[2rem] overflow-hidden border-4 border-background shadow-2xl relative bg-muted">
                     <img 
                       src={isEditing ? (formData.profileImage || employee.profileImage) : employee.profileImage} 
@@ -472,6 +484,18 @@ export default function EmployeeDashboard() {
                       accept="image/*"
                     />
                   )}
+                  <ImageCropper
+                    isOpen={showCropper}
+                    onClose={() => {
+                      setShowCropper(false);
+                      setCropperFile(null);
+                    }}
+                    onCrop={handleCropComplete}
+                    aspectRatio={1}
+                    title="Crop Profile Photo"
+                    initialFile={cropperFile}
+                    triggerRef={profileImageContainerRef}
+                  />
                 </div>
 
                 {isEditing ? (
@@ -833,6 +857,8 @@ export default function EmployeeDashboard() {
           </div>
         </div>
       </main>
+
+
     </div>
   );
 }

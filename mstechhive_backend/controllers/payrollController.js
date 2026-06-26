@@ -52,7 +52,7 @@ export const generatePayroll = asyncHandler(async (req, res, next) => {
   const totalPaidHolidaysOff = weekendsOffCount + holidays.length;
 
   // Get active employees
-  const employees = await Employee.find({ status: 'active' });
+  const employees = await Employee.find({ status: { $in: ['active', 'Active'] } });
   const payrollsCreated = [];
 
   for (const emp of employees) {
@@ -125,6 +125,7 @@ export const generatePayroll = asyncHandler(async (req, res, next) => {
 
     // Final calculations
     const baseSalary = emp.baseSalary || 0;
+    const monthlyBonus = emp.salaryStructure?.monthlyBonus || 0;
     const dailyWage = baseSalary / totalDaysInMonth;
     
     // Total Payable Days
@@ -134,13 +135,14 @@ export const generatePayroll = asyncHandler(async (req, res, next) => {
       totalPayableDays = totalDaysInMonth;
     }
 
-    const calculatedSalary = Math.round(totalPayableDays * dailyWage);
+    const calculatedSalary = Math.round(totalPayableDays * dailyWage) + monthlyBonus;
 
     // Save or update Payroll record
     const payroll = await Payroll.findOneAndUpdate(
       { employeeId: emp._id, month, year },
       {
         baseSalary,
+        monthlyBonus,
         totalDaysInMonth,
         presentDays,
         paidHolidays: totalPaidHolidaysOff,
@@ -180,12 +182,19 @@ export const getPayrolls = asyncHandler(async (req, res, next) => {
   if (year) query.year = parseInt(year);
 
   const payrolls = await Payroll.find(query)
-    .populate('employeeId', 'firstName lastName empId department baseSalary')
+    .populate('employeeId', 'firstName lastName empId department baseSalary status')
     .sort({ year: -1, month: -1 });
+
+  // Filter out payroll records of deleted or inactive/former employees
+  const activePayrolls = payrolls.filter(p => {
+    if (!p.employeeId) return false;
+    const status = p.employeeId.status ? p.employeeId.status.toLowerCase() : '';
+    return status === 'active';
+  });
 
   res.status(200).json({
     success: true,
-    count: payrolls.length,
-    data: payrolls
+    count: activePayrolls.length,
+    data: activePayrolls
   });
 });

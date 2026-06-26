@@ -148,6 +148,10 @@ const EmployeeSchema = new mongoose.Schema({
     baseSalary: { type: Number, default: 0 },
     allowances: { type: Number, default: 0 },
     deductions: { type: Number, default: 0 },
+    deductPF: { type: Boolean, default: false },
+    deductESI: { type: Boolean, default: false },
+    salaryPerAnnum: { type: String, default: "" },
+    monthlyBonus: { type: Number, default: 0 },
   },
   incrementHistory: [
     {
@@ -384,6 +388,14 @@ const EmployeeSchema = new mongoose.Schema({
 EmployeeSchema.pre('save', async function (next) {
   // Update the updatedAt field
   this.updatedAt = Date.now();
+
+  // Sync dateOfJoining with joinDate if set
+  if (this.joinDate) {
+    const joinDateObj = new Date(this.joinDate);
+    if (!isNaN(joinDateObj.getTime())) {
+      this.dateOfJoining = joinDateObj.toISOString().split('T')[0];
+    }
+  }
   
   // Hash password if it's been modified
   if (this.isModified('password') && this.password) {

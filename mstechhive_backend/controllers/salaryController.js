@@ -23,7 +23,7 @@ export const getMySalary = async (req, res) => {
 export const updateEmployeeSalary = async (req, res) => {
   try {
     const { employeeId } = req.params;
-    const { baseSalary, allowances, deductions, reason } = req.body;
+    const { salaryPerAnnum, deductPF, deductESI, reason, monthlyBonus } = req.body;
 
     const employee = await Employee.findById(employeeId);
     if (!employee) {
@@ -32,20 +32,45 @@ export const updateEmployeeSalary = async (req, res) => {
 
     const previousSalary = employee.salaryStructure?.baseSalary || 0;
 
+    let calculatedBaseSalary = employee.salaryStructure?.baseSalary || 0;
+    let calculatedAllowances = employee.salaryStructure?.allowances || 0;
+    let calculatedDeductions = employee.salaryStructure?.deductions || 0;
+
+    if (salaryPerAnnum !== undefined) {
+      const clean = String(salaryPerAnnum).toLowerCase().replace(/[^0-9.]/g, '');
+      const num = parseFloat(clean);
+      if (!isNaN(num) && num > 0) {
+        const annualSalary = num < 100 ? num * 100000 : num;
+        const monthlySalary = annualSalary / 12;
+        calculatedBaseSalary = Math.round(monthlySalary * 0.50);
+        calculatedAllowances = Math.round(monthlySalary * 0.50);
+        calculatedDeductions = 0;
+      } else {
+        calculatedBaseSalary = 0;
+        calculatedAllowances = 0;
+        calculatedDeductions = 0;
+      }
+    }
+
     // Optional: Only add to history if baseSalary actually changed
-    if (baseSalary !== undefined && baseSalary !== previousSalary) {
+    if (salaryPerAnnum !== undefined && calculatedBaseSalary !== previousSalary) {
       employee.incrementHistory.push({
         date: new Date(),
         previousSalary,
-        newSalary: baseSalary,
-        reason: reason || 'Salary Adjustment'
+        newSalary: calculatedBaseSalary,
+        reason: reason || `Salary Adjustment (${salaryPerAnnum})`
       });
     }
 
+    employee.baseSalary = calculatedBaseSalary;
     employee.salaryStructure = {
-      baseSalary: baseSalary !== undefined ? baseSalary : employee.salaryStructure?.baseSalary,
-      allowances: allowances !== undefined ? allowances : employee.salaryStructure?.allowances,
-      deductions: deductions !== undefined ? deductions : employee.salaryStructure?.deductions,
+      baseSalary: calculatedBaseSalary,
+      allowances: calculatedAllowances,
+      deductions: calculatedDeductions,
+      deductPF: deductPF !== undefined ? deductPF : employee.salaryStructure?.deductPF,
+      deductESI: deductESI !== undefined ? deductESI : employee.salaryStructure?.deductESI,
+      salaryPerAnnum: salaryPerAnnum !== undefined ? salaryPerAnnum : (employee.salaryStructure?.salaryPerAnnum || ""),
+      monthlyBonus: monthlyBonus !== undefined ? Number(monthlyBonus) : (employee.salaryStructure?.monthlyBonus || 0),
     };
 
     await employee.save();
@@ -64,7 +89,7 @@ export const updateEmployeeSalary = async (req, res) => {
 
 export const getAllEmployeesSalary = async (req, res) => {
   try {
-    const employees = await Employee.find().select('firstName lastName email department position salaryStructure');
+    const employees = await Employee.find().select('firstName lastName email department position salaryStructure fatherName pan pfAccount bankName bankAccount branch esiAccount uan aadharNumber birthday dateOfJoining phoneNumber payMode scale empId employeeId');
     res.json({
       success: true,
       employees

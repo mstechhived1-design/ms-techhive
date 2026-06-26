@@ -70,6 +70,11 @@ export const getEmployeeById = asyncHandler(async (req, res, next) => {
 // @route   POST /api/employees
 // @access  Private (Admin)
 export const createEmployee = asyncHandler(async (req, res, next) => {
+  // Sanitize empty shift ObjectId
+  if (req.body.shift === '') {
+    req.body.shift = null;
+  }
+
   // Generate next employee ID if not provided
   let empId = req.body.empId;
   if (!empId) {
@@ -118,6 +123,11 @@ export const createEmployee = asyncHandler(async (req, res, next) => {
 // @route   PUT /api/employees/:id
 // @access  Private (Admin)
 export const updateEmployee = asyncHandler(async (req, res, next) => {
+  // Sanitize empty shift ObjectId
+  if (req.body.shift === '') {
+    req.body.shift = null;
+  }
+
   let employee = await Employee.findById(req.params.id);
 
   if (!employee) {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useMemo, memo } from 'react';
+import React, { useState, useRef, useCallback, useMemo, memo } from 'react';
 import { Upload, Camera, User, Edit3 } from 'lucide-react';
 import { Button } from './Button';
 import { ImageCropper } from './ImageCropper';
@@ -84,23 +84,30 @@ function ProfileImageUploadComponent({
     setDraggedOver(false);
   }, []);
 
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
   const triggerFileSelect = useCallback(() => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.onchange = (e) => {
-      const target = e.target as HTMLInputElement;
-      handleFileSelect(target.files);
-    };
-    input.click();
-  }, [handleFileSelect]);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+    fileInputRef.current?.click();
+  }, []);
 
   return (
-    <div className="space-y-4">
+    <div ref={containerRef} className="space-y-4 relative">
       {/* Label */}
       <label className="block text-sm font-bold uppercase tracking-wider text-muted-foreground">
         {label}
       </label>
+
+      <input
+        type="file"
+        ref={fileInputRef}
+        accept="image/*"
+        onChange={(e) => handleFileSelect(e.target.files)}
+        className="hidden"
+      />
 
       <div className="flex items-start gap-6">
         {/* Profile Image Preview */}
@@ -134,6 +141,7 @@ function ProfileImageUploadComponent({
             {/* Upload Overlay */}
             <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
               <button
+                type="button"
                 onClick={triggerFileSelect}
                 disabled={isUploading}
                 className="w-10 h-10 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground flex items-center justify-center transition-colors disabled:opacity-50"
@@ -159,6 +167,7 @@ function ProfileImageUploadComponent({
         <div className="flex-1 space-y-3">
           <div className="space-y-2">
             <Button
+              type="button"
               variant="secondary"
               onClick={triggerFileSelect}
               disabled={isUploading}
@@ -216,6 +225,7 @@ function ProfileImageUploadComponent({
         aspectRatio={1}
         title="Crop Profile Photo"
         initialFile={selectedFile}
+        triggerRef={containerRef}
       />
     </div>
   );

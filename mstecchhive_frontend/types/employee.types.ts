@@ -108,7 +108,7 @@ export interface CreateEmployeeData {
   phone?: string;
   position: string;
   department?: string;
-  shift?: string;
+  shift?: string | null;
   bio?: string;
   profileImage?: string;
   galleryImages?: string[];

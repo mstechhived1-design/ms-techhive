@@ -83,9 +83,13 @@ export default function AdminPayrollEngine({ token, backendUrl }: { token: strin
     sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF333333' } };
 
     payrolls.forEach((p, index) => {
+      if (!p.employeeId) return;
+      const empStatus = p.employeeId.status ? p.employeeId.status.toLowerCase() : '';
+      if (empStatus !== 'active') return;
+      
       const row = sheet.addRow({
-        name: `${p.employeeId?.firstName} ${p.employeeId?.lastName}`,
-        empId: p.employeeId?.empId,
+        name: `${p.employeeId?.firstName || ''} ${p.employeeId?.lastName || ''}`.trim() || 'Unknown Employee',
+        empId: p.employeeId?.empId || 'N/A',
         month: p.month,
         year: p.year,
         baseSalary: p.baseSalary,
@@ -184,13 +188,19 @@ export default function AdminPayrollEngine({ token, backendUrl }: { token: strin
                 <tr>
                   <td colSpan={8} className="text-center py-12 text-zinc-500">
                     <p className="mb-2">No payroll data found for this month.</p>
-                    <p className="text-xs">Click "Run Payroll Engine" to generate records.</p>
+                    <p className="text-xs">Click &quot;Run Payroll Engine&quot; to generate records.</p>
                   </td>
                 </tr>
               ) : (
-                payrolls.map(p => (
+                payrolls.filter(p => {
+                  if (!p.employeeId) return false;
+                  const status = p.employeeId.status ? p.employeeId.status.toLowerCase() : '';
+                  return status === 'active';
+                }).map(p => (
                   <tr key={p._id} className="hover:bg-zinc-800/30 transition-colors">
-                    <td className="px-6 py-4 font-semibold text-white">{p.employeeId?.firstName} {p.employeeId?.lastName}</td>
+                    <td className="px-6 py-4 font-semibold text-white">
+                      {p.employeeId?.firstName} {p.employeeId?.lastName}
+                    </td>
                     <td className="px-4 py-4">₹{p.baseSalary?.toLocaleString() || 0}</td>
                     <td className="px-4 py-4 text-center font-medium">{p.presentDays}</td>
                     <td className="px-4 py-4 text-center text-blue-400">{p.paidHolidays}</td>

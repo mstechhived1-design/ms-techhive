@@ -15,12 +15,32 @@ export default function AdminSalaryManagement({ token, backendUrl }: { token: st
   const [baseSalary, setBaseSalary] = useState<number>(0);
   const [allowances, setAllowances] = useState<number>(0);
   const [deductions, setDeductions] = useState<number>(0);
+  const [salaryPerAnnum, setSalaryPerAnnum] = useState<string>('');
+  const [deductPF, setDeductPF] = useState<boolean>(false);
+  const [deductESI, setDeductESI] = useState<boolean>(false);
   const [reason, setReason] = useState<string>('');
+  const [monthlyBonus, setMonthlyBonus] = useState<number>(0);
   const [updatingSalary, setUpdatingSalary] = useState(false);
 
   // Status updating state for Advances
   const [adminRemarks, setAdminRemarks] = useState('');
   const [updatingAdvanceId, setUpdatingAdvanceId] = useState<string | null>(null);
+
+  const getLpaPreview = (lpaVal: string) => {
+    if (!lpaVal) return { monthly: 0, basic: 0, allowances: 0 };
+    const clean = lpaVal.toLowerCase().replace(/[^0-9.]/g, '');
+    const num = parseFloat(clean);
+    if (isNaN(num) || num <= 0) return { monthly: 0, basic: 0, allowances: 0 };
+    const annual = num < 100 ? num * 100000 : num;
+    const monthly = annual / 12;
+    const basic = monthly * 0.50;
+    const allowances = monthly * 0.50;
+    return {
+      monthly: Math.round(monthly),
+      basic: Math.round(basic),
+      allowances: Math.round(allowances)
+    };
+  };
 
   // Payslip state
   const [showPayslip, setShowPayslip] = useState(false);
@@ -53,6 +73,10 @@ export default function AdminSalaryManagement({ token, backendUrl }: { token: st
     setBaseSalary(emp.salaryStructure?.baseSalary || 0);
     setAllowances(emp.salaryStructure?.allowances || 0);
     setDeductions(emp.salaryStructure?.deductions || 0);
+    setSalaryPerAnnum(emp.salaryStructure?.salaryPerAnnum || '');
+    setDeductPF(emp.salaryStructure?.deductPF || false);
+    setDeductESI(emp.salaryStructure?.deductESI || false);
+    setMonthlyBonus(emp.salaryStructure?.monthlyBonus || 0);
     setReason('');
   };
 
@@ -68,7 +92,7 @@ export default function AdminSalaryManagement({ token, backendUrl }: { token: st
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ baseSalary, allowances, deductions, reason })
+        body: JSON.stringify({ salaryPerAnnum, deductPF, deductESI, reason, monthlyBonus })
       });
       const data = await res.json();
       if (data.success) {
@@ -176,25 +200,57 @@ export default function AdminSalaryManagement({ token, backendUrl }: { token: st
                   )}
                 </div>
 
-                {editingEmployeeId === emp._id ? (
+                 {editingEmployeeId === emp._id ? (
                   <form onSubmit={handleSaveSalary} className="bg-zinc-800 p-4 rounded-lg space-y-3 border border-zinc-700">
-                    <div className="grid grid-cols-3 gap-3">
-                      <div>
-                        <label className="text-xs text-gray-400">Base Salary (₹)</label>
-                        <input type="number" value={baseSalary} onChange={e => setBaseSalary(Number(e.target.value))} className="w-full bg-zinc-900 border border-zinc-700 rounded p-1.5 text-sm text-white" />
+                    <div>
+                      <label className="text-xs text-gray-400 block mb-1">Salary Per Annum (LPA)</label>
+                      <input 
+                        type="text" 
+                        value={salaryPerAnnum} 
+                        onChange={e => setSalaryPerAnnum(e.target.value)} 
+                        placeholder="e.g. 3LPA or 300000"
+                        className="w-full bg-zinc-900 border border-zinc-700 rounded p-2 text-sm text-white" 
+                      />
+                    </div>
+                    {salaryPerAnnum && (
+                      <div className="bg-zinc-900/50 p-2.5 rounded border border-zinc-700/50 grid grid-cols-3 gap-2 text-[10px]">
+                        <div>
+                          <span className="text-zinc-500 block text-[9px] uppercase">Monthly Gross</span>
+                          <span className="text-white font-semibold">₹{getLpaPreview(salaryPerAnnum).monthly.toLocaleString()}</span>
+                        </div>
+                        <div>
+                          <span className="text-zinc-500 block text-[9px] uppercase">Basic (50%)</span>
+                          <span className="text-white font-semibold">₹{getLpaPreview(salaryPerAnnum).basic.toLocaleString()}</span>
+                        </div>
+                        <div>
+                          <span className="text-zinc-500 block text-[9px] uppercase">Allowances (50%)</span>
+                          <span className="text-white font-semibold">₹{getLpaPreview(salaryPerAnnum).allowances.toLocaleString()}</span>
+                        </div>
                       </div>
-                      <div>
-                        <label className="text-xs text-gray-400">Allowances (₹)</label>
-                        <input type="number" value={allowances} onChange={e => setAllowances(Number(e.target.value))} className="w-full bg-zinc-900 border border-zinc-700 rounded p-1.5 text-sm text-white" />
-                      </div>
-                      <div>
-                        <label className="text-xs text-gray-400">Deductions (₹)</label>
-                        <input type="number" value={deductions} onChange={e => setDeductions(Number(e.target.value))} className="w-full bg-zinc-900 border border-zinc-700 rounded p-1.5 text-sm text-white" />
-                      </div>
+                    )}
+                    <div>
+                      <label className="text-xs text-gray-400 block mb-1">Monthly Bonus (₹)</label>
+                      <input 
+                        type="number" 
+                        value={monthlyBonus} 
+                        onChange={e => setMonthlyBonus(Number(e.target.value))} 
+                        placeholder="e.g. 5000"
+                        className="w-full bg-zinc-900 border border-zinc-700 rounded p-2 text-sm text-white" 
+                      />
                     </div>
                     <div>
                       <label className="text-xs text-gray-400">Reason for change (optional)</label>
                       <input type="text" value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Annual Increment" className="w-full bg-zinc-900 border border-zinc-700 rounded p-1.5 text-sm text-white" />
+                    </div>
+                    <div className="flex gap-4 items-center py-1">
+                      <label className="flex items-center gap-1.5 text-xs text-gray-300 cursor-pointer select-none">
+                        <input type="checkbox" checked={deductPF} onChange={e => setDeductPF(e.target.checked)} className="rounded border-zinc-700 bg-zinc-900 text-yellow-500 focus:ring-yellow-500" />
+                        Deduct PF (Standard 12%)
+                      </label>
+                      <label className="flex items-center gap-1.5 text-xs text-gray-300 cursor-pointer select-none">
+                        <input type="checkbox" checked={deductESI} onChange={e => setDeductESI(e.target.checked)} className="rounded border-zinc-700 bg-zinc-900 text-yellow-500 focus:ring-yellow-500" />
+                        Deduct ESI (Standard 0.75%)
+                      </label>
                     </div>
                     <div className="flex gap-2 pt-2">
                       <button type="button" onClick={() => setEditingEmployeeId(null)} className="flex-1 bg-zinc-700 hover:bg-zinc-600 text-white text-xs py-2 rounded">Cancel</button>
@@ -204,22 +260,28 @@ export default function AdminSalaryManagement({ token, backendUrl }: { token: st
                     </div>
                   </form>
                 ) : (
-                  <div className="bg-zinc-800 p-3 rounded-lg flex justify-between text-sm">
-                    <div>
+                  <div className="bg-zinc-800 p-3 rounded-lg flex justify-between text-sm gap-2 overflow-x-auto">
+                    {emp.salaryStructure?.salaryPerAnnum && (
+                      <div className="min-w-fit">
+                        <span className="text-gray-400 block text-xs">Annual (LPA)</span>
+                        <span className="text-yellow-500 font-bold">{emp.salaryStructure.salaryPerAnnum}</span>
+                      </div>
+                    )}
+                    <div className="min-w-fit">
                       <span className="text-gray-400 block text-xs">Base</span>
                       <span className="text-white">₹{(emp.salaryStructure?.baseSalary || 0).toLocaleString()}</span>
                     </div>
-                    <div>
+                    <div className="min-w-fit">
                       <span className="text-gray-400 block text-xs">Allowances</span>
                       <span className="text-green-400">+₹{(emp.salaryStructure?.allowances || 0).toLocaleString()}</span>
                     </div>
-                    <div>
-                      <span className="text-gray-400 block text-xs">Deductions</span>
-                      <span className="text-red-400">-₹{(emp.salaryStructure?.deductions || 0).toLocaleString()}</span>
+                    <div className="min-w-fit">
+                      <span className="text-gray-400 block text-xs">Bonus</span>
+                      <span className="text-green-400">+₹{(emp.salaryStructure?.monthlyBonus || 0).toLocaleString()}</span>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right min-w-fit ml-auto">
                       <span className="text-gray-400 block text-xs">Net</span>
-                      <span className="text-yellow-500 font-bold">₹{((emp.salaryStructure?.baseSalary || 0) + (emp.salaryStructure?.allowances || 0) - (emp.salaryStructure?.deductions || 0)).toLocaleString()}</span>
+                      <span className="text-yellow-500 font-bold">₹{((emp.salaryStructure?.baseSalary || 0) + (emp.salaryStructure?.allowances || 0) + (emp.salaryStructure?.monthlyBonus || 0) - (emp.salaryStructure?.deductions || 0)).toLocaleString()}</span>
                     </div>
                   </div>
                 )}

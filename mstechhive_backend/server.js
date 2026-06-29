@@ -10,11 +10,11 @@ import mongoose from "mongoose";
 import connectDB from "./config/database.js";
 import payrollRoutes from './routes/payroll.js';
 import taskRoutes from './routes/tasks.js';
-import messageRoutes from './routes/messages.js';
+
 import workStatusRoutes from './routes/workStatus.js';
 import salaryRoutes from './routes/salary.js';
 import advanceRoutes from './routes/advance.js';
-import overtimeRoutes from './routes/overtime.js';
+
 import shiftRoutes from './routes/shifts.js';
 import errorHandler from "./middleware/errorHandler.js";
 import logger from "./utils/logger.js";
@@ -55,7 +55,7 @@ const checkOrigin = (origin, callback) => {
   if (allowedOrigins.some(allowed => origin === allowed || origin.startsWith(allowed))) {
     callback(null, true);
   } else if (!isProduction) {
-    if (origin.includes('localhost') || origin.includes('127.0.0.1') || origin.startsWith('http://192.168.') || origin.startsWith('http://10.')) {
+    if (origin.includes('localhost') || origin.includes('127.0.0.1') || origin.startsWith('http://192.168.') || origin.startsWith('http://10.') || /^http:\/\/172\.(1[6-9]|2[0-9]|3[0-1])\./.test(origin)) {
       callback(null, true);
     } else {
       logger.warn(`CORS blocked origin in development: ${origin}`);
@@ -154,11 +154,11 @@ import routes from "./routes/index.js";
 app.use('/api', routes);
 app.use('/api/payroll', payrollRoutes);
 app.use('/api/tasks', taskRoutes);
-app.use('/api/messages', messageRoutes);
+
 app.use('/api/work-status', workStatusRoutes);
 app.use('/api/salary', salaryRoutes);
 app.use('/api/advance', advanceRoutes);
-app.use('/api/overtime', overtimeRoutes);
+
 app.use('/api/shifts', shiftRoutes);
 
 // Root route

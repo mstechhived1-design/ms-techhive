@@ -13,8 +13,7 @@ const SITE_URL = process.env.NEXT_PUBLIC_FRONTEND_URL || 'https://mstechhive.com
 async function fetchEmployee(empId: string) {
   try {
     const res = await fetch(`${BACKEND_URL}/api/employees/profile/${empId.toUpperCase()}`, {
-      // Revalidate every hour in production; instant update on demand
-      next: { revalidate: 3600 },
+      cache: 'no-store',
     });
     if (!res.ok) return null;
     const json = await res.json();

@@ -369,6 +369,30 @@ const EmployeeSchema = new mongoose.Schema({
       type: String
     }
   }],
+  personalDocuments: [{
+    name: {
+      type: String,
+      required: true
+    },
+    originalName: {
+      type: String,
+      required: true
+    },
+    url: {
+      type: String,
+      required: true
+    },
+    uploadDate: {
+      type: Date,
+      default: Date.now
+    },
+    size: {
+      type: Number
+    },
+    mimeType: {
+      type: String
+    }
+  }],
   createdBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
@@ -413,14 +437,20 @@ EmployeeSchema.methods.matchPassword = async function (enteredPassword) {
 
 // Generate next employee ID
 EmployeeSchema.statics.getNextEmpId = async function () {
-  const lastEmployee = await this.findOne().sort({ empId: -1 });
+  const employees = await this.find({}, 'empId');
+  let maxNumber = 0;
   
-  if (!lastEmployee || !lastEmployee.empId) {
-    return 'EMP001';
+  for (const emp of employees) {
+    if (emp.empId && emp.empId.toUpperCase().startsWith('EMP')) {
+      const numStr = emp.empId.toUpperCase().replace('EMP', '').replace(/[^0-9]/g, '');
+      const num = parseInt(numStr, 10);
+      if (!isNaN(num) && num > maxNumber) {
+        maxNumber = num;
+      }
+    }
   }
   
-  const lastNumber = parseInt(lastEmployee.empId.replace('EMP', ''));
-  const nextNumber = lastNumber + 1;
+  const nextNumber = maxNumber + 1;
   return `EMP${String(nextNumber).padStart(3, '0')}`;
 };
 

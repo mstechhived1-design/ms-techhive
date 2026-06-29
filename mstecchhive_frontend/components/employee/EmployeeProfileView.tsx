@@ -91,7 +91,39 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
   };
 
   const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
+    if (typeof window === 'undefined') return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text)
+        .then(() => {
+          alert('Profile link copied to clipboard!');
+        })
+        .catch(() => {
+          fallbackCopyText(text);
+        });
+    } else {
+      fallbackCopyText(text);
+    }
+  };
+
+  const fallbackCopyText = (text: string) => {
+    try {
+      const textArea = document.createElement('textarea');
+      textArea.value = text;
+      textArea.style.position = 'fixed';
+      textArea.style.opacity = '0';
+      document.body.appendChild(textArea);
+      textArea.focus();
+      textArea.select();
+      const successful = document.execCommand('copy');
+      document.body.removeChild(textArea);
+      if (successful) {
+        alert('Profile link copied to clipboard!');
+      } else {
+        console.warn('Fallback copy command failed');
+      }
+    } catch (err) {
+      console.warn('Fallback copy failed', err);
+    }
   };
 
   const downloadQR = () => {
@@ -180,7 +212,7 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
 
 
       {/* Cover Image Area */}
-      <div className="relative w-full h-[30vh] md:h-[40vh] bg-muted/30 group">
+      <div className="relative w-full h-[18vh] md:h-[22vh] bg-muted/30 group">
         {employee.coverImage ? (
           <img
             src={getImageUrl(employee.coverImage)}
@@ -206,24 +238,24 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
         />
       </div>
 
-      <div className="container mx-auto px-4 md:px-6 pb-12 -mt-20 relative z-10 transition-colors duration-500">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
+      <div className="container mx-auto px-4 md:px-6 pb-6 -mt-16 relative z-10 transition-colors duration-500">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
 
           {/* LEFT COLUMN: Profile & Info */}
-          <div className="lg:col-span-4 space-y-8">
-            <div className="bg-card border border-border rounded-[2.5rem] p-4 sm:p-8 shadow-2xl relative overflow-hidden group animate-in fade-in slide-in-from-bottom-5 duration-500"
+          <div className="lg:col-span-4 space-y-4">
+            <div className="bg-card border border-border rounded-2xl p-4 sm:p-5 shadow-2xl relative overflow-hidden group animate-in fade-in slide-in-from-bottom-5 duration-500"
               style={{ borderColor: `${activePrimaryColor}40` }}
             >
               {/* Profile Card Header Background */}
               <div
-                className="absolute top-0 left-0 w-full h-32 opacity-20 transition-colors duration-500"
+                className="absolute top-0 left-0 w-full h-24 opacity-20 transition-colors duration-500"
                 style={{ backgroundColor: activePrimaryColor }}
               />
 
-              <div className="relative z-10 flex flex-col items-center text-center mt-8">
+              <div className="relative z-10 flex flex-col items-center text-center mt-4">
                 {/* Profile Picture */}
-                <div className="relative mb-6">
-                  <div className="w-40 h-40 rounded-[2rem] overflow-hidden border-4 border-background shadow-2xl relative bg-muted">
+                <div className="relative mb-4">
+                  <div className="w-32 h-32 rounded-2xl overflow-hidden border-4 border-background shadow-2xl relative bg-muted">
                     <img
                       src={getImageUrl(employee.profileImage)}
                       alt={fullName}
@@ -238,12 +270,12 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
                   </div>
                 </div>
 
-                <h1 className="text-3xl font-black tracking-tight mb-2">
+                <h1 className="text-2xl font-black tracking-tight mb-1">
                   {employee.firstName} <span style={{ color: activePrimaryColor }}>{employee.lastName}</span>
                 </h1>
 
-                <p className="text-muted-foreground font-medium flex items-center gap-2 mb-6">
-                  <Briefcase size={16} />
+                <p className="text-muted-foreground text-sm font-medium flex items-center gap-2 mb-3">
+                  <Briefcase size={14} />
                   {employee.position}
                 </p>
 
@@ -304,11 +336,11 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
             </div>
 
             {/* Contact Info Card */}
-            <div className="bg-card border border-border rounded-[2rem] p-4 sm:p-8">
-              <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground mb-6 border-b border-border pb-4">
+            <div className="bg-card border border-border rounded-2xl p-4 sm:p-5">
+              <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground mb-3 border-b border-border pb-2">
                 Contact Details
               </h3>
-              <div className="space-y-6">
+              <div className="space-y-3">
                 <div>
                   <span className="text-[10px] uppercase font-bold text-muted-foreground/70 mb-1 block">Email</span>
                   <a href={`mailto:${employee.email}`} className="text-lg font-medium block truncate hover:text-primary transition-colors">{employee.email}</a>
@@ -330,7 +362,7 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
           </div>
 
           {/* RIGHT COLUMN: Content */}
-          <div className="lg:col-span-8 space-y-8 pt-20 lg:pt-28">
+          <div className="lg:col-span-8 space-y-5 pt-16 lg:pt-20">
 
             {/* Premium Tab Selection Bar */}
             <div className="flex flex-wrap gap-2 border-b border-border pb-4 overflow-x-auto scrollbar-none">
@@ -416,6 +448,12 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
                     <span className="text-xs uppercase font-bold text-muted-foreground block mb-1">Business Role</span>
                     <span className="text-base font-medium text-foreground">{employee.businessRole || 'Employee'}</span>
                   </div>
+                  {employee.department && (
+                    <div>
+                      <span className="text-xs uppercase font-bold text-muted-foreground block mb-1">Department</span>
+                      <span className="text-base font-medium text-foreground">{employee.department}</span>
+                    </div>
+                  )}
                   {employee.designation && (
                     <div>
                       <span className="text-xs uppercase font-bold text-muted-foreground block mb-1">Designation</span>
@@ -723,6 +761,41 @@ export function EmployeeProfileView({ empId, isPublicView = false }: { empId: st
                     </div>
                   ) : (
                     <p className="text-sm text-muted-foreground">No professional documents uploaded.</p>
+                  )}
+                </div>
+
+                {/* Personal Documents Card */}
+                <div className="bg-card border border-border rounded-[2rem] p-6 sm:p-8 space-y-4">
+                  <h3 className="text-xl font-black mb-4">Personal Documents</h3>
+                  {employee.personalDocuments && employee.personalDocuments.length > 0 ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {employee.personalDocuments.map((doc, idx) => (
+                        <div key={idx} className="flex items-center justify-between p-4 bg-muted/50 border border-border rounded-2xl">
+                          <div className="truncate pr-4">
+                            <span className="text-sm font-bold text-foreground block truncate">{doc.originalName || doc.name}</span>
+                            {doc.size && (
+                              <span className="text-xs text-muted-foreground">
+                                {(doc.size / 1024).toFixed(1)} KB
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedDoc({
+                              ...doc,
+                              url: getImageUrl(doc.url)
+                            })}
+                            className="px-4 py-2 bg-primary text-primary-foreground text-xs font-bold uppercase tracking-widest rounded-xl hover:bg-primary/90 transition-all flex items-center gap-1.5 shrink-0"
+                            style={{ backgroundColor: activePrimaryColor, color: '#000000' }}
+                          >
+                            <Eye size={12} />
+                            View
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">No personal documents uploaded.</p>
                   )}
                 </div>
               </div>

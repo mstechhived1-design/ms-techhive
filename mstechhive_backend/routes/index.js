@@ -17,12 +17,12 @@ import leaveRoutes from './leaves.js';
 import holidayRoutes from './holidays.js';
 import payrollRoutes from './payroll.js';
 import taskRoutes from './tasks.js';
-import messageRoutes from './messages.js';
+
 import settingsRoutes from './settings.js';
 import workStatusRoutes from './workStatus.js';
 import salaryRoutes from './salary.js';
 import advanceRoutes from './advance.js';
-import overtimeRoutes from './overtime.js';
+
 import shiftRoutes from './shifts.js';
 
 const router = express.Router();
@@ -46,12 +46,12 @@ router.use('/leaves', leaveRoutes);
 router.use('/holidays', holidayRoutes);
 router.use('/payroll', payrollRoutes);
 router.use('/tasks', taskRoutes);
-router.use('/messages', messageRoutes);
+
 router.use('/settings', settingsRoutes);
 router.use('/work-status', workStatusRoutes);
 router.use('/salary', salaryRoutes);
 router.use('/advance', advanceRoutes);
-router.use('/overtime', overtimeRoutes);
+
 router.use('/shifts', shiftRoutes);
 
 // Health check route

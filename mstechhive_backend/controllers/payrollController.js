@@ -7,26 +7,78 @@ import Payroll from '../models/Payroll.js';
 import WorkStatus from '../models/WorkStatus.js';
 import moment from 'moment';
 
-// Helper to calculate Sundays and 2nd Saturdays in a month
-const getWeekendsOff = (year, month) => {
-  let count = 0;
-  const daysInMonth = moment(`${year}-${month}`, 'YYYY-MM').daysInMonth();
-  let saturdayCount = 0;
+// Helper to check if a Saturday is the second Saturday of the calendar month
+const isSecondSaturdayOfMonth = (date) => {
+  if (date.day() !== 6) return false;
+  const dom = date.date();
+  return dom > 7 && dom <= 14;
+};
 
-  for (let i = 1; i <= daysInMonth; i++) {
-    const d = moment(`${year}-${month}-${i}`, 'YYYY-MM-D');
-    const dayOfWeek = d.day(); // 0 is Sunday, 6 is Saturday
-
+// Helper to calculate Sundays, 2nd Saturdays and Holidays in the salary cycle
+const getCycleOffDays = (startDate, endDate, holidaysList) => {
+  let sundaysCount = 0;
+  let secondSaturdaysCount = 0;
+  let holidaysCount = 0;
+  
+  const start = moment(startDate).startOf('day');
+  const end = moment(endDate).endOf('day');
+  const current = moment(start);
+  
+  while (current.isSameOrBefore(end)) {
+    const dayOfWeek = current.day(); // 0 = Sunday, 6 = Saturday
+    
     if (dayOfWeek === 0) {
-      count++; // Sunday
+      if (sundaysCount < 4) {
+        sundaysCount++;
+      }
     } else if (dayOfWeek === 6) {
-      saturdayCount++;
-      if (saturdayCount === 2) {
-        count++; // 2nd Saturday
+      if (isSecondSaturdayOfMonth(current)) {
+        if (secondSaturdaysCount < 1) {
+          secondSaturdaysCount++;
+        }
+      }
+    } else {
+      // Check if it's a holiday in the list
+      const dateStr = current.format('YYYY-MM-DD');
+      const isHoliday = holidaysList.some(h => moment(h.date).format('YYYY-MM-DD') === dateStr);
+      if (isHoliday) {
+        holidaysCount++;
       }
     }
+    current.add(1, 'day');
   }
-  return count;
+  
+  return {
+    sundays: sundaysCount,
+    secondSaturdays: secondSaturdaysCount,
+    holidays: holidaysCount
+  };
+};
+
+// Helper to get start and end dates of the cycle dynamically
+const getCycleDates = async (year, month) => {
+  const companySetting = await Settings.findOne({ key: 'companyDetails' });
+  let startDate, endDate;
+  
+  if (companySetting && companySetting.value && companySetting.value.salaryCycleStartDate && companySetting.value.salaryCycleEndDate) {
+    const sDate = moment(companySetting.value.salaryCycleStartDate);
+    const eDate = moment(companySetting.value.salaryCycleEndDate);
+    
+    const sYear = sDate.year();
+    const sMonth = sDate.month() + 1;
+    
+    // Calculate the difference in months
+    const diffMonths = (year - sYear) * 12 + (month - sMonth);
+    
+    startDate = moment(sDate).add(diffMonths, 'months').startOf('day').toDate();
+    endDate = moment(eDate).add(diffMonths, 'months').endOf('day').toDate();
+  } else {
+    // Default to calendar month
+    startDate = moment(`${year}-${month}-01`, 'YYYY-MM-DD').startOf('month').toDate();
+    endDate = moment(`${year}-${month}-01`, 'YYYY-MM-DD').endOf('month').toDate();
+  }
+  
+  return { startDate, endDate };
 };
 
 // @desc    Generate Payroll for a month
@@ -39,17 +91,17 @@ export const generatePayroll = asyncHandler(async (req, res, next) => {
     return res.status(400).json({ success: false, error: 'Please provide month and year' });
   }
 
-  const startDate = moment(`${year}-${month}-01`, 'YYYY-MM-DD').startOf('month').toDate();
-  const endDate = moment(`${year}-${month}-01`, 'YYYY-MM-DD').endOf('month').toDate();
-  const totalDaysInMonth = moment(`${year}-${month}`, 'YYYY-MM').daysInMonth();
+  // Get dynamic cycle dates
+  const { startDate, endDate } = await getCycleDates(year, month);
+  const totalDaysInMonth = moment(endDate).diff(moment(startDate), 'days') + 1;
 
-  // Get dynamic holidays
+  // Get dynamic holidays in cycle
   const holidays = await Holiday.find({
     date: { $gte: startDate, $lte: endDate }
   });
   
-  const weekendsOffCount = getWeekendsOff(year, month);
-  const totalPaidHolidaysOff = weekendsOffCount + holidays.length;
+  const { sundays, secondSaturdays, holidays: holidaysCount } = getCycleOffDays(startDate, endDate, holidays);
+  const totalPaidHolidaysOff = sundays + secondSaturdays + holidaysCount;
 
   // Get active employees
   const employees = await Employee.find({ status: { $in: ['active', 'Active'] } });
@@ -76,15 +128,8 @@ export const generatePayroll = asyncHandler(async (req, res, next) => {
 
     let presentDays = 0;
     attendances.forEach(a => {
-      const dateStr = moment(a.date).format('YYYY-MM-DD');
-      const ws = workStatusMap[dateStr];
-      // Only count day if work progress is >= 35%
-      const isProgressSufficient = ws && ws.workProgressPercent >= 35;
-
-      if (isProgressSufficient) {
-        if (a.status === 'Present') presentDays += 1;
-        else if (a.status === 'Half-Day') presentDays += 0.5;
-      }
+      if (a.status === 'Half-Day') presentDays += 0.5;
+      else presentDays += 1;
     });
 
     // Get Leaves
@@ -97,29 +142,29 @@ export const generatePayroll = asyncHandler(async (req, res, next) => {
 
     let paidLeavesCount = 0;
     let unpaidLeavesCount = 0;
-    let sickLeaveUsed = 0;
+    let totalLeavesTaken = 0;
 
     leaves.forEach(leave => {
-      // Calculate overlapping days in current month
       const lStart = moment.max(moment(leave.startDate), moment(startDate));
       const lEnd = moment.min(moment(leave.endDate), moment(endDate));
-      const days = lEnd.diff(lStart, 'days') + 1;
-
-      if (days > 0) {
-        if (leave.type === 'Sick') {
-          // 1 paid sick leave per month
-          for (let i = 0; i < days; i++) {
-            if (sickLeaveUsed < 1) {
-              paidLeavesCount++;
-              sickLeaveUsed++;
-            } else {
-              unpaidLeavesCount++;
-            }
+      
+      let currentL = moment(lStart);
+      while (currentL.isSameOrBefore(lEnd)) {
+        const dayOfWeek = currentL.day();
+        const isSunday = dayOfWeek === 0;
+        const isSecondSat = dayOfWeek === 6 && isSecondSaturdayOfMonth(currentL);
+        const dateStr = currentL.format('YYYY-MM-DD');
+        const isHoliday = holidays.some(h => moment(h.date).format('YYYY-MM-DD') === dateStr);
+        
+        if (!isSunday && !isSecondSat && !isHoliday) {
+          if (totalLeavesTaken < 1) {
+            paidLeavesCount++;
+            totalLeavesTaken++;
+          } else {
+            unpaidLeavesCount++;
           }
-        } else {
-          // Other leaves are unpaid by default unless specified differently
-          unpaidLeavesCount += days;
         }
+        currentL.add(1, 'day');
       }
     });
 

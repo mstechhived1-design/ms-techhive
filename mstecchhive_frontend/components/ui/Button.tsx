@@ -42,6 +42,7 @@ const ButtonComponent: React.FC<ButtonProps> = ({
     <button
       className={buttonClassName}
       disabled={disabled || isLoading}
+      suppressHydrationWarning
       {...props}
     >
       {isLoading ? (

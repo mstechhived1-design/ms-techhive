@@ -28,7 +28,6 @@ import Image from 'next/image';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { LogoutConfirmModal } from '@/components/ui/LogoutConfirmModal';
-import { NotificationPrompt } from '@/components/ui/NotificationPrompt';
 import { NotificationPanel, NotificationBell } from '@/components/ui/NotificationPanel';
 import { NotificationProvider, useNotifications } from '@/contexts/NotificationContext';
 import { useSocket } from '@/contexts/SocketContext';
@@ -184,7 +183,6 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
         userName={user?.name}
       />
 
-      <NotificationPrompt userId={user?.id || 'admin'} />
       <NotificationPanel />
 
       <div className="h-screen flex overflow-hidden bg-background">

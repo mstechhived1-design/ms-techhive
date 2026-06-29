@@ -8,7 +8,9 @@ import {
 } from 'lucide-react';
 import { employeeAuthService } from '@/lib/services/employeeAuth.service';
 import { uploadService } from '@/lib/services/upload.service';
+import { departmentService, type Department } from '@/lib/services';
 import type { Employee } from '@/types/employee.types';
+import { getDetailedLocation } from '@/lib/utils/location';
 import { useToast, ToastContainer } from '@/components/ui/Toast';
 import { Button } from '@/components/ui/Button';
 import { ValidatedField } from '@/components/ui/ValidatedField';
@@ -58,9 +60,11 @@ function buildInitialState(employee: Employee) {
     digitalSignature: employee.digitalSignature || '',
     businessRole: employee.businessRole || 'Employee',
     designation: employee.designation || '',
+    department: employee.department || '',
     payMode: employee.payMode || 'TRANSFER',
     educationalDocuments: employee.educationalDocuments || [],
     professionalDocuments: employee.professionalDocuments || [],
+    personalDocuments: employee.personalDocuments || [],
     galleryImages: employee.galleryImages || [],
   };
 }
@@ -72,14 +76,28 @@ export default function EditProfilePage() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [employee, setEmployee] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [departments, setDepartments] = useState<Department[]>([]);
+
+  useEffect(() => {
+    const fetchDepartments = async () => {
+      try {
+        const response = await departmentService.getDepartments({ status: 'active' });
+        setDepartments(response.data || []);
+      } catch (error) {
+        console.error('Error fetching departments:', error);
+      }
+    };
+    fetchDepartments();
+  }, []);
   const [isUploadingProfile, setIsUploadingProfile] = useState(false);
   const [isUploadingCover, setIsUploadingCover] = useState(false);
   const [isUploadingSignature, setIsUploadingSignature] = useState(false);
   const [isUploadingEdu, setIsUploadingEdu] = useState(false);
   const [isUploadingProf, setIsUploadingProf] = useState(false);
+  const [isUploadingPersonal, setIsUploadingPersonal] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [previewType, setPreviewType] = useState<'educational' | 'professional' | null>(null);
+  const [previewType, setPreviewType] = useState<'educational' | 'professional' | 'personal' | null>(null);
   const [fetchingLocation, setFetchingLocation] = useState(false);
   const [locationFetchError, setLocationFetchError] = useState<string>('');
 
@@ -94,8 +112,9 @@ export default function EditProfilePage() {
   const signatureInputRef = useRef<HTMLInputElement>(null);
   const eduDocsInputRef = useRef<HTMLInputElement>(null);
   const profDocsInputRef = useRef<HTMLInputElement>(null);
+  const personalDocsInputRef = useRef<HTMLInputElement>(null);
 
-  // Load employee from localStorage on mount
+  // Load employee from localStorage on mount, then fetch fresh copy from server
   useEffect(() => {
     const userData = localStorage.getItem('tracker_user');
     const token = localStorage.getItem('tracker_token');
@@ -104,7 +123,21 @@ export default function EditProfilePage() {
       return;
     }
     try {
-      setEmployee(JSON.parse(userData));
+      const localUser = JSON.parse(userData);
+      setEmployee(localUser);
+      
+      const fetchFreshProfile = async () => {
+        try {
+          const res = await employeeAuthService.getMe();
+          if (res && res.success && res.data) {
+            setEmployee(res.data);
+            localStorage.setItem('tracker_user', JSON.stringify(res.data));
+          }
+        } catch (err) {
+          console.error('Failed to fetch fresh profile:', err);
+        }
+      };
+      fetchFreshProfile();
     } catch {
       router.push('/login');
     }
@@ -129,54 +162,31 @@ export default function EditProfilePage() {
     setFormData(buildInitialState(employee));
   }, [employee]);
 
-  // Auto-fetch location via browser Geolocation + Nominatim reverse geocoding
-  const fetchCurrentLocation = () => {
-    if (!navigator.geolocation) {
-      setLocationFetchError('Geolocation is not supported by your browser.');
-      return;
-    }
+  // Auto-fetch location via browser Geolocation + smart reverse geocoding
+  const fetchCurrentLocation = async () => {
     setFetchingLocation(true);
     setLocationFetchError('');
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        try {
-          const { latitude, longitude } = pos.coords;
-          const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=10&addressdetails=1`,
-            { headers: { 'Accept-Language': 'en-US,en;q=0.9' } }
-          );
-          const data = await res.json();
-          if (data?.address) {
-            const { city, town, village, state, country } = data.address;
-            const place = city || town || village || '';
-            const resolved = [place, state, country].filter(Boolean).join(', ');
-            setFormData((prev: any) => {
-              const updated = { ...prev, location: resolved };
-              if (employee) {
-                const key = `${CACHE_KEY_PREFIX}${employee._id}`;
-                localStorage.setItem(key, JSON.stringify(updated));
-              }
-              return updated;
-            });
-          } else {
-            setLocationFetchError('Could not resolve your address. Please try again.');
-          }
-        } catch {
-          setLocationFetchError('Failed to reverse-geocode location.');
-        } finally {
-          setFetchingLocation(false);
+    try {
+      const locationDetails = await getDetailedLocation();
+      const resolved = [locationDetails.placeName, locationDetails.locality, locationDetails.state, locationDetails.country].filter(Boolean).join(', ');
+      console.log('[EditProfile] Location details:', locationDetails);
+      setFormData((prev: any) => {
+        const updated = { ...prev, location: resolved };
+        if (employee) {
+          const key = `${CACHE_KEY_PREFIX}${employee._id}`;
+          localStorage.setItem(key, JSON.stringify(updated));
         }
-      },
-      (err) => {
-        setFetchingLocation(false);
-        if (err.code === 1) {
-          setLocationFetchError('Location permission denied. Please enable it in your browser settings.');
-        } else {
-          setLocationFetchError('Unable to acquire location. Please try again.');
-        }
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
+        return updated;
+      });
+    } catch (err: any) {
+      if (err?.code === 1) {
+        setLocationFetchError('Location permission denied. Please enable it in your browser settings.');
+      } else {
+        setLocationFetchError('Unable to acquire location. Please try again.');
+      }
+    } finally {
+      setFetchingLocation(false);
+    }
   };
 
   // Auto-trigger once form data is first loaded (and location is empty)
@@ -332,13 +342,38 @@ export default function EditProfilePage() {
     setPreviewOpen(true);
   };
 
+  const handlePersonalDocsUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    const file = files[0];
+    const isAllowed = file.type.startsWith('image/') || file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (!isAllowed) {
+      toast.error('Invalid File Type', 'Only image and PDF files are allowed.');
+      e.target.value = '';
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('File Too Large', 'This file exceeds the 5MB limit. Please upload files below 5MB.');
+      e.target.value = '';
+      return;
+    }
+
+    setPendingFile(file);
+    setPreviewType('personal');
+    setPreviewOpen(true);
+  };
+
   const handleProceedUpload = async () => {
     if (!pendingFile || !previewType) return;
     
     if (previewType === 'educational') {
       setIsUploadingEdu(true);
-    } else {
+    } else if (previewType === 'professional') {
       setIsUploadingProf(true);
+    } else {
+      setIsUploadingPersonal(true);
     }
 
     try {
@@ -357,10 +392,14 @@ export default function EditProfilePage() {
           const updated = [...(formData.educationalDocuments || []), newDoc];
           updateFormData({ ...formData, educationalDocuments: updated });
           toast.success('Uploaded', 'Educational document uploaded successfully');
-        } else {
+        } else if (previewType === 'professional') {
           const updated = [...(formData.professionalDocuments || []), newDoc];
           updateFormData({ ...formData, professionalDocuments: updated });
           toast.success('Uploaded', 'Professional document uploaded successfully');
+        } else {
+          const updated = [...(formData.personalDocuments || []), newDoc];
+          updateFormData({ ...formData, personalDocuments: updated });
+          toast.success('Uploaded', 'Personal document uploaded successfully');
         }
       }
       // Reset pending state
@@ -371,20 +410,24 @@ export default function EditProfilePage() {
       // Reset inputs so change handler fires again on same file if needed
       if (eduDocsInputRef.current) eduDocsInputRef.current.value = '';
       if (profDocsInputRef.current) profDocsInputRef.current.value = '';
+      if (personalDocsInputRef.current) personalDocsInputRef.current.value = '';
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to upload document';
       toast.error('Upload Failed', message);
     } finally {
       setIsUploadingEdu(false);
       setIsUploadingProf(false);
+      setIsUploadingPersonal(false);
     }
   };
 
   const handleChangeFile = () => {
     if (previewType === 'educational') {
       eduDocsInputRef.current?.click();
-    } else {
+    } else if (previewType === 'professional') {
       profDocsInputRef.current?.click();
+    } else {
+      personalDocsInputRef.current?.click();
     }
   };
 
@@ -394,11 +437,17 @@ export default function EditProfilePage() {
     setPreviewType(null);
     if (eduDocsInputRef.current) eduDocsInputRef.current.value = '';
     if (profDocsInputRef.current) profDocsInputRef.current.value = '';
+    if (personalDocsInputRef.current) personalDocsInputRef.current.value = '';
   };
 
   const handleRemoveProfDoc = (index: number) => {
     const filtered = (formData.professionalDocuments || []).filter((_: any, i: number) => i !== index);
     updateFormData({ ...formData, professionalDocuments: filtered });
+  };
+
+  const handleRemovePersonalDoc = (index: number) => {
+    const filtered = (formData.personalDocuments || []).filter((_: any, i: number) => i !== index);
+    updateFormData({ ...formData, personalDocuments: filtered });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -431,9 +480,11 @@ export default function EditProfilePage() {
         digitalSignature: formData.digitalSignature || undefined,
         businessRole: formData.businessRole || undefined,
         designation: formData.designation || undefined,
+        department: formData.department || undefined,
         payMode: formData.payMode || undefined,
         educationalDocuments: formData.educationalDocuments || [],
         professionalDocuments: formData.professionalDocuments || [],
+        personalDocuments: formData.personalDocuments || [],
         galleryImages: formData.galleryImages || [],
       };
 
@@ -442,22 +493,31 @@ export default function EditProfilePage() {
         payload.skills = formData.skills.split(',').map((s: string) => s.trim()).filter(Boolean);
       }
 
-      const response = await employeeAuthService.updateProfile(payload);
+      const response = await employeeAuthService.updateProfile(payload) as any;
       toast.success('Profile Updated', 'Your profile details have been successfully saved.');
       localStorage.removeItem(CACHE_KEY);
 
-      // Update stored user
-      if (response && response.success && response.data) {
-        localStorage.setItem('tracker_user', JSON.stringify(response.data));
+      // Update stored user robustly
+      let userToSave = employee;
+      if (response && response.success) {
+        if (response.data) {
+          if (response.data.data) {
+            userToSave = response.data.data;
+          } else {
+            userToSave = response.data;
+          }
+        }
+      } else if (response && !response.success && (response as any).empId) {
+        userToSave = response;
       } else {
-        const updatedUser = {
+        userToSave = {
           ...employee,
           ...payload,
           socialLinks: { ...employee.socialLinks, ...payload.socialLinks },
           themePreferences: { ...employee.themePreferences, ...payload.themePreferences },
         };
-        localStorage.setItem('tracker_user', JSON.stringify(updatedUser));
       }
+      localStorage.setItem('tracker_user', JSON.stringify(userToSave));
 
       // Navigate back to dashboard profile tab
       localStorage.setItem('employeeTrackerTab', 'Profile');
@@ -605,7 +665,7 @@ export default function EditProfilePage() {
           {/* ── Employment & Role Details ── */}
           <div className="bg-zinc-900/60 border border-white/10 rounded-2xl p-6">
             {sectionHeader(<Briefcase size={14} />, 'Employment & Role Details')}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <ValidatedField
                 as="select"
                 label="Business Role"
@@ -628,6 +688,21 @@ export default function EditProfilePage() {
                 <option value="BPO Executive">BPO Executive</option>
                 <option value="Intern">Intern</option>
                 <option value="Hospital Visit Teams">Hospital Visit Teams</option>
+              </ValidatedField>
+              <ValidatedField
+                as="select"
+                label="Department"
+                name="department"
+                value={formData.department}
+                onChange={handleChange}
+                hideCounter
+              >
+                <option value="">Select Department</option>
+                {departments.map((dept) => (
+                  <option key={dept._id} value={dept.name}>
+                    {dept.name}
+                  </option>
+                ))}
               </ValidatedField>
               <ValidatedField
                 as="input"
@@ -1061,7 +1136,7 @@ export default function EditProfilePage() {
           {/* ── Documents ── */}
           <div className="bg-zinc-900/60 border border-white/10 rounded-2xl p-6 space-y-6">
             {sectionHeader(<FileText size={14} />, 'Documents')}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               
               {/* Educational Documents */}
               <div className="bg-background/20 border border-border/50 rounded-2xl p-4 space-y-4">
@@ -1164,6 +1239,60 @@ export default function EditProfilePage() {
                     disabled={isUploadingProf}
                   >
                     {isUploadingProf ? 'Uploading...' : 'Upload Professional Document(s)'}
+                  </Button>
+                  <p className="text-[10px] text-muted-foreground mt-1.5 text-center">
+                    Only images/PDFs are allowed
+                  </p>
+                </div>
+              </div>
+
+              {/* Personal Documents */}
+              <div className="bg-background/20 border border-border/50 rounded-2xl p-4 space-y-4">
+                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground block">
+                  Personal Documents
+                </span>
+                
+                {formData.personalDocuments && formData.personalDocuments.length > 0 && (
+                  <div className="space-y-2">
+                    {formData.personalDocuments.map((doc: any, index: number) => (
+                      <div key={index} className="flex items-center justify-between bg-zinc-800/40 border border-white/5 px-3 py-2 rounded-xl text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDoc(doc)}
+                          className="text-yellow-500 hover:underline font-medium truncate max-w-[180px] text-left"
+                        >
+                          {doc.originalName || doc.name}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemovePersonalDoc(index)}
+                          className="text-red-500 hover:text-red-400 transition-colors p-1"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                
+                <div>
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/*,application/pdf"
+                    ref={personalDocsInputRef}
+                    onChange={handlePersonalDocsUpload}
+                    className="hidden"
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="w-full"
+                    onClick={() => personalDocsInputRef.current?.click()}
+                    disabled={isUploadingPersonal}
+                  >
+                    {isUploadingPersonal ? 'Uploading...' : 'Upload Personal Document(s)'}
                   </Button>
                   <p className="text-[10px] text-muted-foreground mt-1.5 text-center">
                     Only images/PDFs are allowed

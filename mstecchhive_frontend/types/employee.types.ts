@@ -73,6 +73,7 @@ export interface Employee {
   basicSalary?: number;
   educationalDocuments?: EducationalDocument[];
   professionalDocuments?: EducationalDocument[];
+  personalDocuments?: EducationalDocument[];
 }
 
 export interface Achievement {
@@ -161,5 +162,6 @@ export interface CreateEmployeeData {
   basicSalary?: number;
   educationalDocuments?: EducationalDocument[];
   professionalDocuments?: EducationalDocument[];
+  personalDocuments?: EducationalDocument[];
 }
 

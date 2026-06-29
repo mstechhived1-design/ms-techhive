@@ -40,6 +40,7 @@ export const Input: React.FC<InputProps> = ({
         <input
           id={inputId}
           type={inputType}
+          suppressHydrationWarning
           className={`
             w-full px-4 py-3 border rounded-2xl
             focus:outline-none focus:ring-2 focus:ring-primary/50
@@ -55,6 +56,7 @@ export const Input: React.FC<InputProps> = ({
         {isPassword && showPasswordToggle && (
           <button
             type="button"
+            suppressHydrationWarning
             onClick={() => setShowPassword(!showPassword)}
             className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
             aria-label={showPassword ? 'Hide password' : 'Show password'}

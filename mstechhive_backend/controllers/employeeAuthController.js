@@ -13,43 +13,64 @@ export const login = asyncHandler(async (req, res, next) => {
     return res.status(400).json({ success: false, error: 'Please provide an email and password' });
   }
 
-  let employee = await Employee.findOne({ email }).select('+password').populate('shift');
-
-  // If no employee found, check if it's the master mstechhive admin (User)
-  if (!employee) {
-    const mainUser = await User.findOne({ email, role: 'admin' }).select('+password');
-    if (mainUser) {
-      const isMainMatch = await mainUser.matchPassword(password);
-      if (isMainMatch) {
-        // Master admin authenticated! Auto-create an Employee profile for them in Tracker
-        const nameParts = mainUser.name.split(' ');
+  // 1. Check if the user is a system user in the User collection
+  const adminUser = await User.findOne({ email }).select('+password');
+  
+  if (adminUser) {
+    const isMatch = await adminUser.matchPassword(password);
+    if (isMatch) {
+      // Admin authenticated! Find or create their Employee profile
+      let employee = await Employee.findOne({ email }).populate('shift');
+      const isSystemAdmin = adminUser.role === 'admin' || adminUser.role === 'hr';
+      
+      if (!employee) {
+        const nameParts = adminUser.name.split(' ');
         employee = new Employee({
           firstName: nameParts[0],
           lastName: nameParts[1] || 'Admin',
-          email: mainUser.email,
-          position: 'System Administrator',
-          role: 'admin',
-          password: password, // Will be hashed by pre-save hook
-          createdBy: mainUser._id
+          email: adminUser.email,
+          position: adminUser.role === 'admin' ? 'System Administrator' : 'HR Manager',
+          role: isSystemAdmin ? 'admin' : 'employee',
+          password: password, // Store password to keep Employee model validations happy
+          createdBy: adminUser._id
         });
         await employee.save();
+      } else {
+        // Sync role and password in Employee collection to match system user
+        employee.role = isSystemAdmin ? 'admin' : 'employee';
+        employee.password = password; // Pre-save hook will hash it
+        await employee.save();
       }
+      
+      // Create token using User ID so they can pass admin auth middleware checks
+      const token = jwt.sign(
+        { id: adminUser._id },
+        process.env.JWT_SECRET,
+        { expiresIn: process.env.JWT_EXPIRE }
+      );
+      
+      employee.password = undefined;
+      return res.status(200).json({ success: true, token, data: employee });
+    } else {
+      // If password check fails for the system user, reject immediately
+      return res.status(401).json({ success: false, error: 'Invalid credentials' });
     }
   }
+
+  // 2. Fall back to standard employee authentication
+  let employee = await Employee.findOne({ email }).select('+password').populate('shift');
 
   if (!employee) {
     return res.status(401).json({ success: false, error: 'Invalid credentials' });
   }
 
-  // If it was already an employee, check their password
-  if (!employee.isNew) {
-    if (!employee.password) {
-      return res.status(401).json({ success: false, error: 'Password not set. Please contact administrator.' });
-    }
-    const isMatch = await employee.matchPassword(password);
-    if (!isMatch) {
-      return res.status(401).json({ success: false, error: 'Invalid credentials' });
-    }
+  if (!employee.password) {
+    return res.status(401).json({ success: false, error: 'Password not set. Please contact administrator.' });
+  }
+
+  const isMatch = await employee.matchPassword(password);
+  if (!isMatch) {
+    return res.status(401).json({ success: false, error: 'Invalid credentials' });
   }
 
   // Create token
@@ -123,9 +144,11 @@ export const updateProfile = asyncHandler(async (req, res, next) => {
     // Employment & Documents
     businessRole: req.body.businessRole,
     designation: req.body.designation,
+    department: req.body.department,
     payMode: req.body.payMode,
     educationalDocuments: req.body.educationalDocuments,
     professionalDocuments: req.body.professionalDocuments,
+    personalDocuments: req.body.personalDocuments,
   };
 
   // Remove undefined fields and empty strings for optional fields

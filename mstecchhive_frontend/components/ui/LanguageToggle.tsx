@@ -34,6 +34,7 @@ export function LanguageToggle() {
     <div className="relative" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
+        suppressHydrationWarning
         className="w-10 h-10 rounded-full flex items-center justify-center transition-all bg-[#1a1a1a] border border-white/10 hover:border-primary/50 hover:scale-110 active:scale-95 shadow-2xl"
         aria-label="Change language"
       >

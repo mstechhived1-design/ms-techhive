@@ -432,6 +432,14 @@ export default function ProfileClientView({ employee }: ProfileClientViewProps) 
                 {employee.department}
               </p>
             )}
+            {/* Bio / Introduction */}
+            {employee.bio && (
+              <div style={{ padding: '0 24px', margin: '0 auto 16px', maxWidth: '420px' }}>
+                <p style={{ color: '#4a5568', fontSize: '0.88rem', lineHeight: 1.6, margin: 0, textAlign: 'center', fontWeight: '500', fontStyle: 'italic' }}>
+                  "{employee.bio}"
+                </p>
+              </div>
+            )}
           </div>
 
           {/* ── Social Icons Row ── */}

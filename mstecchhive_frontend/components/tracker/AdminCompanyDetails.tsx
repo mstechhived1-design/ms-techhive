@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import CustomToast from '../ui/CustomToast';
+import { getHighAccuracyPosition } from '@/lib/utils/location';
 
 interface AdminCompanyDetailsProps {
   token: string;
@@ -37,6 +38,8 @@ export default function AdminCompanyDetails({ token, backendUrl }: AdminCompanyD
     companyEmail: '',
     companyLogo: '',
     companyStamp: '',
+    salaryCycleStartDate: '',
+    salaryCycleEndDate: '',
   });
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -127,6 +130,8 @@ export default function AdminCompanyDetails({ token, backendUrl }: AdminCompanyD
           companyEmail: data.data.companyEmail || '',
           companyLogo: data.data.companyLogo || '',
           companyStamp: data.data.companyStamp || '',
+          salaryCycleStartDate: data.data.salaryCycleStartDate || '',
+          salaryCycleEndDate: data.data.salaryCycleEndDate || '',
         };
         
         // Merge the local draft if it exists to preserve unsaved typed changes on refresh
@@ -256,28 +261,21 @@ export default function AdminCompanyDetails({ token, backendUrl }: AdminCompanyD
     }
   };
 
-  const handleUseCurrentLocation = () => {
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const lat = position.coords.latitude.toFixed(6);
-          const lng = position.coords.longitude.toFixed(6);
-          setFormData(prev => {
-            const updated = { ...prev, latitude: lat.toString(), longitude: lng.toString() };
-            localStorage.setItem('adminCompanyDetailsDraft', JSON.stringify(updated));
-            return updated;
-          });
-          setMessage('Successfully set coordinates to your current device location.');
-          setIsError(false);
-        },
-        (error) => {
-          setMessage('Failed to get current location: ' + error.message);
-          setIsError(true);
-        },
-        { enableHighAccuracy: true }
-      );
-    } else {
-      setMessage('Geolocation is not supported by your browser.');
+  const handleUseCurrentLocation = async () => {
+    try {
+      const position = await getHighAccuracyPosition();
+      const lat = position.coords.latitude.toFixed(6);
+      const lng = position.coords.longitude.toFixed(6);
+      console.log(`[AdminCompany] GPS acquired: lat=${lat}, lon=${lng}, accuracy=${position.coords.accuracy}m`);
+      setFormData(prev => {
+        const updated = { ...prev, latitude: lat.toString(), longitude: lng.toString() };
+        localStorage.setItem('adminCompanyDetailsDraft', JSON.stringify(updated));
+        return updated;
+      });
+      setMessage('Successfully set coordinates to your current device location.');
+      setIsError(false);
+    } catch (error: any) {
+      setMessage('Failed to get current location: ' + (error?.message || 'Unknown error'));
       setIsError(true);
     }
   };
@@ -505,6 +503,23 @@ export default function AdminCompanyDetails({ token, backendUrl }: AdminCompanyD
             <button type="button" onClick={handleUseCurrentLocation} className="px-4 py-2 bg-zinc-800 border border-zinc-700 text-emerald-400 font-semibold rounded-lg hover:bg-zinc-700 transition-colors whitespace-nowrap">
               Use Current Location
             </button>
+          </div>
+        </div>
+
+        <hr className="border-zinc-800 my-4" />
+        
+        <h3 className="text-lg font-semibold text-yellow-500 mb-2">Salary Cycle Settings</h3>
+        <p className="text-zinc-400 mb-4 text-xs">
+          Set the common salary cycle start and end dates. This cycle is used to calculate working days and employee attendance stats.
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+          <div>
+            <label className="block text-sm font-medium text-zinc-400 mb-1">Salary Cycle Start Date</label>
+            <input type="date" name="salaryCycleStartDate" value={formData.salaryCycleStartDate || ''} onChange={handleChange} className="w-full px-4 py-2 bg-zinc-800 border border-zinc-700 rounded-lg text-white" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-zinc-400 mb-1">Salary Cycle End Date</label>
+            <input type="date" name="salaryCycleEndDate" value={formData.salaryCycleEndDate || ''} onChange={handleChange} className="w-full px-4 py-2 bg-zinc-800 border border-zinc-700 rounded-lg text-white" />
           </div>
         </div>
 

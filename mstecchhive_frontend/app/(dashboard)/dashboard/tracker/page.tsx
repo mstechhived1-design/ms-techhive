@@ -24,13 +24,23 @@ export default function TrackerAdminDashboard() {
   const [activeTab, _setActiveTab] = useState('Overview');
 
   useEffect(() => {
-    const saved = localStorage.getItem('adminTrackerTab');
-    if (saved) _setActiveTab(saved);
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get('tab');
+    if (tabParam) {
+      _setActiveTab(decodeURIComponent(tabParam));
+    } else {
+      const saved = localStorage.getItem('adminTrackerTab');
+      if (saved) _setActiveTab(saved);
+    }
   }, []);
 
   const setActiveTab = (tab: string) => {
     _setActiveTab(tab);
     localStorage.setItem('adminTrackerTab', tab);
+    const params = new URLSearchParams(window.location.search);
+    params.set('tab', tab);
+    const newUrl = `${window.location.pathname}?${params.toString()}`;
+    window.history.pushState({ path: newUrl }, '', newUrl);
   };
   const [token, setToken] = useState('');
   const [backendUrl, setBackendUrl] = useState('');
@@ -69,12 +79,10 @@ export default function TrackerAdminDashboard() {
     { name: 'Overview', icon: LayoutDashboard },
     { name: 'Work Updates', icon: Activity },
     { name: 'Salary & Advances', icon: DollarSign },
-    { name: 'Overtime', icon: Clock },
     { name: 'Employee Status', icon: Users },
     { name: 'Pending Leaves', icon: CalendarOff },
     { name: 'Holidays', icon: Sparkles },
     { name: 'Tasks', icon: CheckSquare },
-    { name: 'Messaging', icon: MessageSquare },
     { name: 'Payroll Engine', icon: Settings },
     { name: 'Shift Management', icon: Clock },
     { name: 'Company Details', icon: Settings },
@@ -137,12 +145,10 @@ export default function TrackerAdminDashboard() {
         {activeTab === 'Overview' && <AdminTrackerOverview token={token} backendUrl={backendUrl} />}
         {activeTab === 'Work Updates' && <AdminWorkStatusView token={token} backendUrl={backendUrl} />}
         {activeTab === 'Salary & Advances' && <AdminSalaryManagement token={token} backendUrl={backendUrl} />}
-        {activeTab === 'Overtime' && <AdminOvertimeManagement token={token} backendUrl={backendUrl} />}
         {activeTab === 'Employee Status' && <AdminEmployeeStatus token={token} backendUrl={backendUrl} />}
         {activeTab === 'Pending Leaves' && <AdminLeavesView token={token} backendUrl={backendUrl} />}
         {activeTab === 'Holidays' && <AdminHolidaysView token={token} backendUrl={backendUrl} />}
         {activeTab === 'Tasks' && <AdminTasksView token={token} backendUrl={backendUrl} />}
-        {activeTab === 'Messaging' && <AdminChatView token={token} backendUrl={backendUrl} user={user || {}} />}
         {activeTab === 'Payroll Engine' && <AdminPayrollEngine token={token} backendUrl={backendUrl} />}
         {activeTab === 'Company Details' && <AdminCompanyDetails token={token} backendUrl={backendUrl} />}
         {activeTab === 'Attendance' && <AdminAttendanceView token={token} backendUrl={backendUrl} />}

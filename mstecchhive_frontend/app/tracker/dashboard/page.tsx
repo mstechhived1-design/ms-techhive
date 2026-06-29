@@ -10,13 +10,13 @@ import SalaryView from '@/components/tracker/SalaryView';
 import OvertimeView from '@/components/tracker/OvertimeView';
 import { LogoutConfirmModal } from '@/components/ui/LogoutConfirmModal';
 import { EmployeeProfileView } from '@/components/employee/EmployeeProfileView';
-import { NotificationPrompt } from '@/components/ui/NotificationPrompt';
 import { NotificationPanel, NotificationBell } from '@/components/ui/NotificationPanel';
 import { NotificationProvider, useNotifications } from '@/contexts/NotificationContext';
 import { usePermissions } from '@/hooks/usePermissions';
+import { getDetailedLocation, getHighAccuracyPosition } from '@/lib/utils/location';
 
 import CustomToast from '@/components/ui/CustomToast';
-import { Paperclip, Send, Loader2, ArrowLeft, SmilePlus, MoreVertical, Pencil, Trash2, Copy, Download, Check, CheckCheck, X, FileText, FileSpreadsheet, Image as ImageIcon, File } from 'lucide-react';
+import { Paperclip, Send, Loader2, ArrowLeft, SmilePlus, MoreVertical, Pencil, Trash2, Copy, Download, Check, CheckCheck, X, FileText, FileSpreadsheet, Image as ImageIcon, File, Clock, MapPin } from 'lucide-react';
 
 // ─── Chat Helpers ─────────────────────────────────────────────────────────────
 const CHAT_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '👏'];
@@ -32,6 +32,209 @@ function chatFileIcon(url: string) {
   return <File className="w-4 h-4 text-zinc-400" />;
 }
 function chatCanModify(createdAt: string) { return Date.now() - new Date(createdAt).getTime() < MODIFY_WINDOW; }
+
+function getCurrentCycleRange(details: any) {
+  const now = new Date();
+  if (details && details.salaryCycleStartDate && details.salaryCycleEndDate) {
+    const sDate = new Date(details.salaryCycleStartDate);
+    const eDate = new Date(details.salaryCycleEndDate);
+    
+    const startDay = sDate.getDate();
+    const endDay = eDate.getDate();
+    
+    const year = now.getFullYear();
+    const month = now.getMonth(); // 0-indexed
+    
+    // Cycle A: starts currentMonth - 1, ends currentMonth
+    const startA = new Date(year, month - 1, startDay, 0, 0, 0, 0);
+    const endA = new Date(year, month, endDay, 23, 59, 59, 999);
+    
+    // Cycle B: starts currentMonth, ends currentMonth + 1
+    const startB = new Date(year, month, startDay, 0, 0, 0, 0);
+    const endB = new Date(year, month + 1, endDay, 23, 59, 59, 999);
+    
+    if (now >= startA && now <= endA) {
+      return { startDate: startA, endDate: endA };
+    } else if (now >= startB && now <= endB) {
+      return { startDate: startB, endDate: endB };
+    } else {
+      return { startDate: startB, endDate: endB };
+    }
+  }
+  
+  // Fallback to current calendar month
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const startDate = new Date(year, month, 1, 0, 0, 0, 0);
+  const endDate = new Date(year, month + 1, 0, 23, 59, 59, 999);
+  return { startDate, endDate };
+}
+
+function getCycleStats(startDate: Date, endDate: Date, allAttendance: any[], leaves: any[], holidays: any[], workStatuses: any[]) {
+  let totalDays = 0;
+  let sundays = 0;
+  let secondSaturdays = 0;
+  let holidaysCount = 0;
+  
+  const start = new Date(startDate);
+  start.setHours(0,0,0,0);
+  const end = new Date(endDate);
+  end.setHours(23,59,59,999);
+  
+  const current = new Date(start);
+  while (current <= end) {
+    totalDays++;
+    const dayOfWeek = current.getDay(); // 0 = Sun, 6 = Sat
+    const dom = current.getDate();
+    
+    if (dayOfWeek === 0) {
+      if (sundays < 4) sundays++;
+    } else if (dayOfWeek === 6) {
+      if (dom > 7 && dom <= 14) {
+        if (secondSaturdays < 1) secondSaturdays++;
+      }
+    } else {
+      const dateStr = current.getFullYear() + '-' + String(current.getMonth() + 1).padStart(2, '0') + '-' + String(current.getDate()).padStart(2, '0');
+      const isHoliday = holidays.some(h => {
+        const hDate = new Date(h.date);
+        const hStr = hDate.getFullYear() + '-' + String(hDate.getMonth() + 1).padStart(2, '0') + '-' + String(hDate.getDate()).padStart(2, '0');
+        return hStr === dateStr;
+      });
+      if (isHoliday) holidaysCount++;
+    }
+    current.setDate(current.getDate() + 1);
+  }
+  
+  const workingDays = totalDays - sundays - secondSaturdays - holidaysCount;
+  
+  let presentDays = 0;
+  let onTimeCount = 0;
+  let lateCount = 0;
+  let absentCount = 0;
+  
+  // Build work status map
+  const workStatusMap: Record<string, number> = {};
+  workStatuses.forEach(ws => {
+    const wsDate = new Date(ws.date);
+    const dateStr = wsDate.getFullYear() + '-' + String(wsDate.getMonth() + 1).padStart(2, '0') + '-' + String(wsDate.getDate()).padStart(2, '0');
+    workStatusMap[dateStr] = ws.workProgressPercent || 0;
+  });
+  
+  const cycleAttendance = allAttendance.filter(a => {
+    const aDate = new Date(a.date);
+    return aDate >= start && aDate <= end;
+  });
+  
+  cycleAttendance.forEach(a => {
+    if (a.status === 'Half-Day') {
+      presentDays += 0.5;
+      onTimeCount += 0.5;
+    } else {
+      presentDays += 1;
+      if (a.status === 'Late') {
+        lateCount += 1;
+      } else {
+        onTimeCount += 1;
+      }
+    }
+  });
+  
+  const cycleLeaves = leaves.filter(l => {
+    if (l.status !== 'Approved') return false;
+    const lStart = new Date(l.startDate);
+    const lEnd = new Date(l.endDate);
+    return lStart <= end && lEnd >= start;
+  });
+  
+  let totalLeavesTaken = 0;
+  let paidLeaves = 0;
+  let unpaidLeaves = 0;
+  
+  cycleLeaves.forEach(leave => {
+    const lStart = new Date(Math.max(new Date(leave.startDate).getTime(), start.getTime()));
+    const lEnd = new Date(Math.min(new Date(leave.endDate).getTime(), end.getTime()));
+    
+    const cur = new Date(lStart);
+    while (cur <= lEnd) {
+      const dayOfWeek = cur.getDay();
+      const dom = cur.getDate();
+      const isSunday = dayOfWeek === 0;
+      const isSecondSat = dayOfWeek === 6 && dom > 7 && dom <= 14;
+      const dateStr = cur.getFullYear() + '-' + String(cur.getMonth() + 1).padStart(2, '0') + '-' + String(cur.getDate()).padStart(2, '0');
+      const isHoliday = holidays.some(h => {
+        const hDate = new Date(h.date);
+        const hStr = hDate.getFullYear() + '-' + String(hDate.getMonth() + 1).padStart(2, '0') + '-' + String(hDate.getDate()).padStart(2, '0');
+        return hStr === dateStr;
+      });
+      
+      if (!isSunday && !isSecondSat && !isHoliday) {
+        if (totalLeavesTaken < 1) {
+          paidLeaves++;
+          totalLeavesTaken++;
+        } else {
+          unpaidLeaves++;
+        }
+      }
+      cur.setDate(cur.getDate() + 1);
+    }
+  });
+  
+  absentCount = Math.max(0, workingDays - Math.floor(presentDays) - totalLeavesTaken);
+  
+  let totalWorkingHours = 0;
+  let checkInSecondsSum = 0;
+  let checkOutSecondsSum = 0;
+  let checkInCount = 0;
+  let checkOutCount = 0;
+  
+  cycleAttendance.forEach(a => {
+    if (a.totalWorkingHours) {
+      totalWorkingHours += a.totalWorkingHours;
+    }
+    if (a.checkInTime) {
+      const t = new Date(a.checkInTime);
+      checkInSecondsSum += t.getHours() * 3600 + t.getMinutes() * 60 + t.getSeconds();
+      checkInCount++;
+    }
+    if (a.checkOutTime) {
+      const t = new Date(a.checkOutTime);
+      checkOutSecondsSum += t.getHours() * 3600 + t.getMinutes() * 60 + t.getSeconds();
+      checkOutCount++;
+    }
+  });
+  
+  const avgHoursVal = checkInCount > 0 ? (totalWorkingHours / checkInCount) : 0;
+  const avgHoursHours = Math.floor(avgHoursVal);
+  const avgHoursMins = Math.round((avgHoursVal - avgHoursHours) * 60);
+  
+  const formatAvgTime = (totalSeconds: number, count: number) => {
+    if (count === 0) return '--:--';
+    const avgSecs = totalSeconds / count;
+    const hrs = Math.floor(avgSecs / 3600);
+    const mins = Math.floor((avgSecs % 3600) / 60);
+    const ampm = hrs >= 12 ? 'PM' : 'AM';
+    const dispHrs = hrs % 12 || 12;
+    return `${String(dispHrs).padStart(2, '0')}:${String(mins).padStart(2, '0')} ${ampm}`;
+  };
+  
+  const avgCheckInStr = formatAvgTime(checkInSecondsSum, checkInCount);
+  const avgCheckOutStr = formatAvgTime(checkOutSecondsSum, checkOutCount);
+  const onTimePercent = checkInCount > 0 ? Math.round((onTimeCount / checkInCount) * 100) : 0;
+  
+  return {
+    workingDays,
+    presentDays,
+    onTimeCount,
+    lateCount,
+    absentCount,
+    paidLeaves,
+    unpaidLeaves,
+    avgHoursStr: `${avgHoursHours}h ${avgHoursMins}m`,
+    avgCheckInStr,
+    avgCheckOutStr,
+    onTimePercent
+  };
+}
 
 // ─── Attendance Calendar Component ─────────────────────────────────────────────
 interface AttendanceCalendarProps {
@@ -320,6 +523,17 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift }: 
                     </span>
                   </div>
 
+                  {selectedDay.attendance?.location && (selectedDay.attendance.location.address || (selectedDay.attendance.location.latitude && selectedDay.attendance.location.longitude)) && (
+                    <div className="border-t border-zinc-800/60 pt-3">
+                      <span className="text-xs text-zinc-500 flex items-center gap-1.5 mb-1.5">
+                        <MapPin size={12} className="text-rose-500" /> Location
+                      </span>
+                      <p className="text-xs text-zinc-300 bg-zinc-950/40 p-2.5 rounded-xl border border-zinc-850 leading-relaxed max-h-24 overflow-y-auto">
+                        {selectedDay.attendance.location.address || `Lat: ${selectedDay.attendance.location.latitude}, Lon: ${selectedDay.attendance.location.longitude}`}
+                      </p>
+                    </div>
+                  )}
+
                   {selectedDay.workStatus?.eveningReport && (
                     <div>
                       <span className="text-xs text-zinc-500 block mb-1">Evening Report</span>
@@ -389,17 +603,30 @@ export default function EmployeeDashboard() {
   const [leaves, setLeaves] = useState<any[]>([]);
   const [workStatuses, setWorkStatuses] = useState<any[]>([]);
   const [activeTab, _setActiveTab] = useState('Overview');
+  const [companyDetails, setCompanyDetails] = useState<any>(null);
+  const [holidays, setHolidays] = useState<any[]>([]);
+  const [currentTime, setCurrentTime] = useState('');
 
   useEffect(() => {
-    const saved = localStorage.getItem('employeeTrackerTab');
-    if (saved) _setActiveTab(saved);
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get('tab');
+    if (tabParam) {
+      _setActiveTab(decodeURIComponent(tabParam));
+    } else {
+      const saved = localStorage.getItem('employeeTrackerTab');
+      if (saved) _setActiveTab(saved);
+    }
   }, []);
 
   const setActiveTab = (tab: string) => {
     _setActiveTab(tab);
     localStorage.setItem('employeeTrackerTab', tab);
+    const params = new URLSearchParams(window.location.search);
+    params.set('tab', tab);
+    const newUrl = `${window.location.pathname}?${params.toString()}`;
+    window.history.pushState({ path: newUrl }, '', newUrl);
   };
-  const tabs = ['Overview', 'Work Updates', 'Salary & Advances', 'Overtime', 'Leaves', 'Tasks', 'Messaging'];
+  const tabs = ['Overview', 'Work Updates', 'Salary & Advances', 'Leaves', 'Tasks'];
   
   // Leave Form State
   const [leaveStart, setLeaveStart] = useState('');
@@ -425,6 +652,8 @@ export default function EmployeeDashboard() {
   // Socket & Chat/Task State
   const [socket, setSocket] = useState<Socket | null>(null);
   const [tasks, setTasks] = useState<any[]>([]);
+  const [taskFilterDate, setTaskFilterDate] = useState('');
+  const [taskPage, setTaskPage] = useState(1);
   const [colleagues, setColleagues] = useState<any[]>([]);
   const [activeChat, setActiveChat] = useState<any>(null);
   const [messages, setMessages] = useState<any[]>([]);
@@ -462,26 +691,14 @@ export default function EmployeeDashboard() {
     setCheckInLocationError('');
     setCheckInLocationFetched(false);
     try {
-      const pos = await getPosition();
-      setCheckInLat(pos.coords.latitude);
-      setCheckInLon(pos.coords.longitude);
-      
-      let addressStr = '';
-      try {
-        const geoRes = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${pos.coords.latitude}&lon=${pos.coords.longitude}&format=json`, {
-          headers: { 'Accept-Language': 'en-US,en;q=0.9' }
-        });
-        const geoData = await geoRes.json();
-        if (geoData && geoData.display_name) {
-          addressStr = geoData.display_name;
-        }
-      } catch (err) {
-        console.warn('Reverse geocoding failed', err);
-      }
-      setCheckInAddress(addressStr);
+      const locationDetails = await getDetailedLocation();
+      setCheckInLat(locationDetails.latitude);
+      setCheckInLon(locationDetails.longitude);
+      setCheckInAddress(locationDetails.formattedAddress);
       setCheckInLocationFetched(true);
+      console.log('[Dashboard] Check-in location details:', locationDetails);
     } catch (err: any) {
-      console.error('Error fetching location: ', err);
+      console.warn('Error fetching location: ', err);
       setCheckInLocationError('Location permissions are required to check in. Please enable location access in your browser settings.');
     } finally {
       setIsFetchingLocation(false);
@@ -493,17 +710,47 @@ export default function EmployeeDashboard() {
     const token = localStorage.getItem('tracker_token');
     
     if (!token || !userData) {
+      localStorage.removeItem('tracker_token');
+      localStorage.removeItem('tracker_user');
+      localStorage.removeItem('employeeToken');
+      localStorage.removeItem('employee');
       router.push('/login');
       return;
     }
-    
     const parsedUser = JSON.parse(userData);
     setUser(parsedUser);
+
+    // Fetch fresh profile from backend to ensure data is updated
+    const fetchFreshProfile = async () => {
+      try {
+        const backendUrl = getApiUrl().replace(/\/api$/, '');
+        const res = await fetch(`${backendUrl}/api/employee-auth/me`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const resData = await res.json();
+        if (resData.success && resData.data) {
+          setUser(resData.data);
+          localStorage.setItem('tracker_user', JSON.stringify(resData.data));
+        }
+      } catch (err) {
+        console.error('Failed to refresh profile in dashboard:', err);
+      }
+    };
+    fetchFreshProfile();
+
     fetchHistory(token);
     fetchTasks(token);
     fetchColleagues(token);
     fetchLeaves(token);
     fetchWorkStatuses(token);
+    fetchCompanyDetails(token);
+    fetchHolidays(token);
+
+    const updateClock = () => {
+      setCurrentTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }));
+    };
+    updateClock();
+    const clockTimer = setInterval(updateClock, 1000);
 
     // Initialize Socket.io — only on localhost (Vercel serverless doesn't support WebSockets)
     const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
@@ -553,27 +800,23 @@ export default function EmployeeDashboard() {
 
     return () => {
       if (newSocket) newSocket.close();
+      clearInterval(clockTimer);
     };
   }, [router]);
 
   useEffect(() => {
     if (activeTab === 'Leaves') {
-      if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          (position) => {
-            setLat(position.coords.latitude);
-            setLon(position.coords.longitude);
-            setLocationError('');
-          },
-          (error) => {
-            console.error('Error fetching location: ', error);
-            setLocationError('Location permission is required to apply for leave. Please enable location access in your browser settings.');
-          },
-          { enableHighAccuracy: true }
-        );
-      } else {
-        setLocationError('Geolocation is not supported by your browser.');
-      }
+      getHighAccuracyPosition()
+        .then((position) => {
+          setLat(position.coords.latitude);
+          setLon(position.coords.longitude);
+          setLocationError('');
+          console.log(`[Dashboard/Leaves] GPS acquired: lat=${position.coords.latitude}, lon=${position.coords.longitude}, accuracy=${position.coords.accuracy}m`);
+        })
+        .catch((error) => {
+          console.warn('Error fetching location: ', error);
+          setLocationError('Location permission is required to apply for leave. Please enable location access in your browser settings.');
+        });
     }
   }, [activeTab]);
 
@@ -590,6 +833,36 @@ export default function EmployeeDashboard() {
       }
     } catch (err) {
       console.error('Failed to fetch history', err);
+    }
+  };
+
+  const fetchCompanyDetails = async (token: string) => {
+    try {
+      const backendUrl = getApiUrl().replace(/\/api$/, '');
+      const res = await fetch(`${backendUrl}/api/settings/company-details`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCompanyDetails(data.data);
+      }
+    } catch (err) {
+      console.error('Failed to fetch company details', err);
+    }
+  };
+
+  const fetchHolidays = async (token: string) => {
+    try {
+      const backendUrl = getApiUrl().replace(/\/api$/, '');
+      const res = await fetch(`${backendUrl}/api/holidays`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (data.success) {
+        setHolidays(data.data || []);
+      }
+    } catch (err) {
+      console.error('Failed to fetch holidays', err);
     }
   };
 
@@ -652,9 +925,7 @@ export default function EmployeeDashboard() {
   };
 
   const getPosition = (): Promise<GeolocationPosition> => {
-    return new Promise((resolve, reject) => {
-      navigator.geolocation.getCurrentPosition(resolve, reject);
-    });
+    return getHighAccuracyPosition();
   };
 
   const handleCheckIn = async () => {
@@ -679,21 +950,11 @@ export default function EmployeeDashboard() {
       let addressStr = checkInAddress;
 
       if (currentLat === null || currentLon === null) {
-        const pos = await getPosition();
-        currentLat = pos.coords.latitude;
-        currentLon = pos.coords.longitude;
-        
-        try {
-          const geoRes = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${currentLat}&lon=${currentLon}&format=json`, {
-            headers: { 'Accept-Language': 'en-US,en;q=0.9' }
-          });
-          const geoData = await geoRes.json();
-          if (geoData && geoData.display_name) {
-            addressStr = geoData.display_name;
-          }
-        } catch (err) {
-          console.warn('Reverse geocoding failed', err);
-        }
+        const locationDetails = await getDetailedLocation();
+        currentLat = locationDetails.latitude;
+        currentLon = locationDetails.longitude;
+        addressStr = locationDetails.formattedAddress;
+        console.log('[Dashboard] Fallback check-in location:', locationDetails);
       }
       
       const formData = new FormData();
@@ -910,12 +1171,30 @@ export default function EmployeeDashboard() {
       <div className="min-h-screen p-1 sm:p-4 md:p-8 bg-black">
         <div className="max-w-7xl mx-auto space-y-4 md:space-y-8">
         
-        <div className="flex flex-col sm:flex-row sm:justify-between items-start sm:items-center gap-4">
+        <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-4">
           <div>
-            <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-yellow-500">Welcome, {user.firstName}</h1>
-            <p className="text-xs sm:text-sm md:text-base text-zinc-400">Manage your attendance, tasks, and daily reports.</p>
+            <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-white flex items-center gap-2">
+              {(() => {
+                const hr = new Date().getHours();
+                let greet = 'Good morning';
+                if (hr >= 12 && hr < 17) greet = 'Good afternoon';
+                else if (hr >= 17) greet = 'Good evening';
+                return `${greet}, ${user.firstName}!`;
+              })()}
+              <span className="inline-block animate-bounce text-2xl">👋</span>
+            </h1>
+            <p className="text-xs sm:text-sm md:text-base text-zinc-400 mt-1">Here&apos;s what&apos;s happening with your attendance today.</p>
           </div>
-          <div className="flex items-center gap-2 sm:gap-4 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-4 w-full md:w-auto">
+            {currentTime && (
+              <div className="flex items-center gap-2.5 px-3 py-1.5 bg-zinc-900 border border-zinc-805 rounded-xl">
+                <Clock className="w-4 h-4 text-yellow-500" />
+                <div className="text-left">
+                  <span className="text-[9px] text-zinc-500 block uppercase font-bold tracking-wider leading-none mb-0.5">Current Time</span>
+                  <span className="text-xs font-bold text-white leading-none">{currentTime}</span>
+                </div>
+              </div>
+            )}
             <NotificationBell
               iconSize={20}
               iconClassName="text-zinc-400"
@@ -939,7 +1218,6 @@ export default function EmployeeDashboard() {
         />
 
         <NotificationPanel />
-        <NotificationPrompt userId={user._id || 'employee'} />
 
 
         <div className="flex space-x-2 border-b border-zinc-800 pb-2 mb-6 overflow-x-auto hide-scrollbar">
@@ -971,129 +1249,333 @@ export default function EmployeeDashboard() {
         )}
 
         {activeTab === 'Overview' && (
-          <div className="space-y-6">
-            <div className="grid gap-6 md:grid-cols-2">
-              {/* Attendance Widget */}
-              <div className="rounded-xl border border-white/10 bg-zinc-900/30 p-2 sm:p-4 md:p-6 flex flex-col items-center">
-                <h2 className="text-base sm:text-lg md:text-xl font-semibold text-yellow-500 w-full text-left mb-4">Daily Check-In</h2>
-                
-                {(() => {
-                  const todayRecord = history.find((record: any) => new Date(record.date).toDateString() === new Date().toDateString());
-                  const isCheckedIn = todayRecord && todayRecord.checkInTime;
-                  const isCheckedOut = todayRecord && todayRecord.checkOutTime;
+          <div className="space-y-6 text-white">
+            {(() => {
+              const cycleRange = getCurrentCycleRange(companyDetails);
+              const stats = getCycleStats(cycleRange.startDate, cycleRange.endDate, allAttendance, leaves, holidays, workStatuses);
+              
+              const formatDateStr = (d: Date) => {
+                return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+              };
+              
+              const cycleStartDay = cycleRange.startDate.getDate();
+              const suffix = (day: number) => {
+                if (day > 3 && day < 21) return 'th';
+                switch (day % 10) {
+                  case 1:  return "st";
+                  case 2:  return "nd";
+                  case 3:  return "rd";
+                  default: return "th";
+                }
+              };
+              const cycleDayStr = `${cycleStartDay}${suffix(cycleStartDay)}`;
 
-                  if (isCheckedOut) {
-                    return (
-                      <div className="flex flex-col items-center justify-center w-full py-8 sm:py-12 text-center">
-                        <div className="w-16 h-16 bg-green-500/20 text-green-500 rounded-full flex items-center justify-center mb-4">
-                          <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
-                        </div>
-                        <h3 className="text-xl font-semibold text-white mb-2">Attendance Completed</h3>
-                        <p className="text-zinc-400">You have successfully checked out for today. Have a great day!</p>
-                      </div>
-                    );
-                  }
+              const todayRecord = history.find((record: any) => new Date(record.date).toDateString() === new Date().toDateString());
+              const isCheckedIn = !!(todayRecord && todayRecord.checkInTime);
+              const isCheckedOut = !!(todayRecord && todayRecord.checkOutTime);
+              
+              let todayStatus = 'Absent';
+              let todayStatusColor = 'bg-red-500/20 text-red-400 border border-red-500/30';
+              if (isCheckedOut) {
+                todayStatus = 'Checked Out';
+                todayStatusColor = 'bg-zinc-800 text-zinc-400 border border-zinc-700';
+              } else if (isCheckedIn) {
+                todayStatus = todayRecord.status === 'Late' ? 'Late' : 'Present';
+                todayStatusColor = todayRecord.status === 'Late' 
+                  ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' 
+                  : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+              }
 
-                  if (isCheckedIn) {
-                    return (
+              return (
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                  
+                  {/* Column 1: Today */}
+                  <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-6 flex flex-col items-center min-h-[400px] justify-between shadow-xl">
+                    <div className="w-full flex justify-between items-center mb-4">
+                      <h3 className="text-base font-bold text-white">Today</h3>
+                      <span className={`text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full ${todayStatusColor}`}>
+                        {todayStatus}
+                      </span>
+                    </div>
+
+                    {isCameraOn ? (
                       <div className="w-full flex flex-col items-center">
-                        <div className="bg-green-500/10 border border-green-500/20 text-green-500 p-4 rounded-lg mb-6 w-full text-center">
-                          🟢 You are currently checked in.
-                        </div>
-                        <button onClick={() => setShowCheckoutConfirm(true)} disabled={loading} className="w-full bg-zinc-800 text-white py-3 rounded-md font-semibold hover:bg-zinc-700 disabled:opacity-50 border border-zinc-700 transition-colors">
-                          {loading ? 'Processing...' : 'Check-Out Now'}
-                        </button>
-                      </div>
-                    );
-                  }
-
-                  return (
-                    <>
-                      <div className="relative w-full aspect-video bg-black rounded-lg overflow-hidden mb-4 border border-zinc-800 flex items-center justify-center">
-                        {!isCameraOn ? (
-                          <button onClick={() => { setIsCameraOn(true); setTimeout(startCamera, 100); fetchLocationForCheckIn(); }} className="bg-zinc-800 text-white px-4 py-2 rounded font-medium border border-zinc-700 hover:bg-zinc-700">Turn On Camera</button>
-                        ) : (
+                        <div className="relative w-full aspect-video bg-black rounded-xl overflow-hidden mb-4 border border-zinc-800 flex items-center justify-center">
                           <video ref={videoRef} autoPlay playsInline muted className="absolute inset-0 w-full h-full object-cover" />
-                        )}
-                        <canvas ref={canvasRef} className="hidden" />
-                      </div>
-                      {isCameraOn && (
-                        <div className="w-full mb-4 text-xs">
-                          {isFetchingLocation && (
-                            <div className="text-zinc-400 animate-pulse flex items-center gap-1.5 py-1">
-                              <span className="inline-block w-2 h-2 rounded-full bg-yellow-500 animate-ping"></span>
-                              Fetching location coordinates...
-                            </div>
-                          )}
-                          {checkInLocationFetched && (
-                            <div className="text-emerald-500 font-semibold bg-emerald-500/10 border border-emerald-500/20 p-2.5 rounded-lg">
-                              ✓ Location fetched successfully
-                              {checkInAddress && (
-                                <div className="text-[10px] text-zinc-300 font-normal mt-1 leading-relaxed">
-                                  {checkInAddress}
+                          <canvas ref={canvasRef} className="hidden" />
+                        </div>
+                        {isFetchingLocation && (
+                          <div className="w-full mb-2 px-1">
+                            <div className="relative bg-zinc-900/80 border border-zinc-700/50 rounded-xl p-3 overflow-hidden">
+                              {/* Animated gradient background sweep */}
+                              <div className="absolute inset-0 opacity-20" style={{
+                                background: 'linear-gradient(90deg, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ef4444, #f59e0b)',
+                                backgroundSize: '300% 100%',
+                                animation: 'locationGradientSweep 2s linear infinite'
+                              }} />
+                              
+                              <div className="relative flex items-center gap-3">
+                                {/* Spinning satellite icon */}
+                                <div className="relative flex-shrink-0">
+                                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-yellow-500 via-emerald-500 to-blue-500 flex items-center justify-center" style={{ animation: 'locationPulseRing 1.5s ease-in-out infinite' }}>
+                                    <MapPin className="w-4 h-4 text-white" style={{ animation: 'locationBounce 1s ease-in-out infinite' }} />
+                                  </div>
+                                  <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-yellow-400" style={{ animation: 'locationPing 1.2s ease-in-out infinite' }} />
                                 </div>
-                              )}
+
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-[11px] font-semibold text-white mb-1.5">Acquiring GPS Location...</p>
+                                  {/* Animated multi-color progress bar */}
+                                  <div className="h-1.5 w-full bg-zinc-800 rounded-full overflow-hidden">
+                                    <div className="h-full rounded-full" style={{
+                                      background: 'linear-gradient(90deg, #f59e0b, #10b981, #3b82f6, #8b5cf6)',
+                                      backgroundSize: '200% 100%',
+                                      animation: 'locationProgressBar 1.5s ease-in-out infinite, locationGradientSweep 2s linear infinite',
+                                      width: '60%'
+                                    }} />
+                                  </div>
+                                  <p className="text-[9px] text-zinc-500 mt-1">Waiting for high-accuracy fix...</p>
+                                </div>
+                              </div>
                             </div>
-                          )}
-                          {checkInLocationError && (
-                            <div className="text-rose-500 font-semibold bg-rose-500/10 border border-rose-500/20 p-2.5 rounded-lg">
-                              ❌ {checkInLocationError}
-                            </div>
-                          )}
+
+                            {/* Inline keyframes via style tag */}
+                            <style>{`
+                              @keyframes locationGradientSweep {
+                                0% { background-position: 0% 50%; }
+                                100% { background-position: 300% 50%; }
+                              }
+                              @keyframes locationProgressBar {
+                                0% { width: 15%; }
+                                50% { width: 75%; }
+                                100% { width: 15%; }
+                              }
+                              @keyframes locationPulseRing {
+                                0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(234,179,8,0.4); }
+                                50% { transform: scale(1.08); box-shadow: 0 0 0 8px rgba(234,179,8,0); }
+                              }
+                              @keyframes locationBounce {
+                                0%, 100% { transform: translateY(0); }
+                                50% { transform: translateY(-2px); }
+                              }
+                              @keyframes locationPing {
+                                0%, 100% { transform: scale(1); opacity: 1; }
+                                50% { transform: scale(1.8); opacity: 0; }
+                              }
+                            `}</style>
+                          </div>
+                        )}
+                        {checkInLocationFetched && (
+                          <div className="text-[11px] text-emerald-500 font-semibold bg-emerald-500/10 border border-emerald-500/20 p-2 rounded-lg w-full text-center mb-2">
+                            ✓ Location fetched successfully
+                            {checkInAddress && <span className="block text-[9px] text-zinc-300 font-normal mt-0.5 truncate">{checkInAddress}</span>}
+                          </div>
+                        )}
+                        {checkInLocationError && (
+                          <div className="text-[11px] text-rose-500 font-semibold bg-rose-500/10 border border-rose-500/20 p-2 rounded-lg w-full text-center mb-2">
+                            ❌ {checkInLocationError}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="relative w-36 h-36 flex items-center justify-center my-4">
+                        <svg viewBox="0 0 144 144" className="w-full h-full transform -rotate-90">
+                          <circle cx="72" cy="72" r="60" className="stroke-zinc-800" strokeWidth="6" fill="transparent" />
+                          <circle cx="72" cy="72" r="60" 
+                            className={`transition-all duration-500 ${isCheckedIn ? 'stroke-emerald-500' : 'stroke-red-500'}`} 
+                            strokeWidth="6" 
+                            fill="transparent"
+                            strokeDasharray={2 * Math.PI * 60}
+                            strokeDashoffset={2 * Math.PI * 60 * (1 - (isCheckedIn ? 1.0 : 0.0))}
+                          />
+                        </svg>
+                        <div className="absolute flex flex-col items-center justify-center text-center">
+                          <span className="text-xl font-black text-white">{isCheckedIn ? '100%' : '0%'}</span>
+                          <span className="text-[9px] text-zinc-500 uppercase font-bold tracking-wider">Status</span>
                         </div>
+                      </div>
+                    )}
+
+                    <div className="text-center px-4 my-2">
+                      <p className="text-xs text-zinc-300 font-medium">
+                        {isCheckedOut 
+                          ? 'You have marked yourself as checked out today!' 
+                          : isCheckedIn 
+                            ? `You have marked yourself as present today!${todayRecord?.status === 'Late' ? ' You were late today.' : ''}`
+                            : 'You have not marked your attendance today.'}
+                      </p>
+                    </div>
+
+                    <div className="flex gap-3 w-full mt-4">
+                      {isCheckedIn ? (
+                        <button disabled className="flex-1 px-4 py-2.5 bg-zinc-900 border border-zinc-800 text-zinc-500 rounded-xl text-xs font-semibold">
+                          Checked In
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            if (!isCameraOn) {
+                              setIsCameraOn(true);
+                              setTimeout(startCamera, 100);
+                              fetchLocationForCheckIn();
+                            } else {
+                              handleCheckIn();
+                            }
+                          }}
+                          disabled={loading}
+                          className="flex-1 px-4 py-2.5 bg-yellow-500 text-black hover:bg-yellow-400 rounded-xl text-xs font-bold transition-all shadow-lg shadow-yellow-500/10"
+                        >
+                          {loading ? '...' : isCameraOn ? 'Confirm Check-In' : 'Check In'}
+                        </button>
                       )}
-                      <div className="flex gap-4 w-full">
-                        <button onClick={handleCheckIn} disabled={loading || isFetchingLocation} className="flex-1 bg-yellow-500 text-black py-2 rounded-md font-semibold hover:bg-yellow-400 disabled:opacity-50">{loading ? 'Processing...' : 'Check-In'}</button>
-                      </div>
-                    </>
-                  );
-                })()}
-              </div>
-              {/* History Placeholder */}
-              <div className="rounded-xl border border-white/10 bg-zinc-900/30 p-2 sm:p-4 md:p-6 mt-4 md:mt-0">
-                <h2 className="text-base sm:text-lg md:text-xl font-semibold text-yellow-500 mb-4">Recent Attendance</h2>
-                <div className="space-y-3">
-                  {history.map((record) => (
-                    <div key={record._id} className="bg-zinc-800 p-3 rounded border border-zinc-700">
-                      <div className="flex justify-between items-center mb-1">
-                        <span className="text-sm font-medium text-white">{new Date(record.date).toLocaleDateString()}</span>
-                        <span className={`text-xs px-2 py-0.5 rounded ${record.status === 'Present' ? 'bg-green-500/20 text-green-500' : 'bg-yellow-500/20 text-yellow-500'}`}>{record.status}</span>
-                      </div>
-                      <div className="text-xs text-zinc-400 mt-2">
-                        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-zinc-950/50 p-2 rounded-md gap-1 sm:gap-0">
-                          <span className="text-left">In: {new Date(record.checkInTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
-                          {record.totalWorkingHours ? (
-                            <span className="sm:flex-1 sm:text-center text-yellow-500 font-medium">Duration: {record.totalWorkingHours} Hrs</span>
-                          ) : <span className="sm:flex-1 sm:text-center text-zinc-600 font-medium">Working...</span>}
-                          {record.checkOutTime ? (
-                            <span className="sm:flex-1 sm:text-right">Out: {new Date(record.checkOutTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
-                          ) : <span className="sm:flex-1 sm:text-right text-zinc-600">--:--</span>}
+                      
+                      {isCheckedOut ? (
+                        <button disabled className="flex-1 px-4 py-2.5 bg-zinc-900 border border-zinc-800 text-zinc-500 rounded-xl text-xs font-semibold">
+                          Checked Out
+                        </button>
+                      ) : (
+                        <button 
+                          onClick={() => {
+                            if (isCameraOn) {
+                              if (videoRef.current && videoRef.current.srcObject) {
+                                const stream = videoRef.current.srcObject as MediaStream;
+                                stream.getTracks().forEach(track => track.stop());
+                              }
+                              setIsCameraOn(false);
+                            } else {
+                              setShowCheckoutConfirm(true);
+                            }
+                          }}
+                          disabled={loading || (!isCheckedIn && !isCameraOn)}
+                          className={`flex-1 px-4 py-2.5 rounded-xl text-xs font-bold transition-all border ${
+                            isCameraOn 
+                              ? 'border-zinc-700 text-zinc-400 bg-transparent hover:bg-zinc-905' 
+                              : isCheckedIn 
+                                ? 'border-rose-500 text-rose-500 bg-transparent hover:bg-rose-950/20' 
+                                : 'border-zinc-800 text-zinc-600 bg-zinc-900/10 cursor-not-allowed'
+                          }`}
+                        >
+                          {isCameraOn ? 'Cancel' : 'Check Out'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Column 2: Days Attended & Quick Stats */}
+                  <div className="space-y-6">
+                    
+                    {/* Days Attended Card */}
+                    <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-6 shadow-xl relative overflow-hidden">
+                      <div className="flex justify-between items-start mb-4">
+                        <div>
+                          <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider block">Days Attended</span>
+                          <h4 className="text-xl font-black text-white mt-1">
+                            {stats.presentDays} <span className="text-zinc-500 text-sm font-normal">/ {stats.workingDays} Working Days</span>
+                          </h4>
                         </div>
-                        {record.location && (record.location.address || record.location.latitude) && (
-                          <div className="mt-1 bg-zinc-950/30 px-2 py-1.5 rounded-md flex items-start gap-2 min-w-0">
-                            <span className="text-zinc-500 font-medium shrink-0">📍</span>
-                            <span className="text-zinc-300 break-words min-w-0 overflow-hidden text-ellipsis line-clamp-2">
-                              {record.location.address ? record.location.address : `${record.location.latitude}, ${record.location.longitude}`}
-                            </span>
-                          </div>
-                        )}
-                        {(record.employeeId?.shift?.name || user?.shift?.name) && (
-                          <div className="mt-1.5 bg-zinc-950/30 px-2 py-1.5 rounded-md flex items-center gap-2 text-yellow-500 font-medium">
-                            <span className="shrink-0">📅</span>
-                            <span className="truncate">
-                              Shift: {record.employeeId?.shift?.name || user?.shift?.name} ({record.employeeId?.shift?.startTime || user?.shift?.startTime} - {record.employeeId?.shift?.endTime || user?.shift?.endTime})
-                            </span>
-                          </div>
-                        )}
+                        <div className="text-right">
+                          <span className="text-[9px] text-zinc-500 font-bold uppercase tracking-wider block">Current Cycle</span>
+                          <span className="text-xs font-bold text-yellow-500 mt-1 block">
+                            {formatDateStr(cycleRange.startDate)} - {formatDateStr(cycleRange.endDate)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Progress Bar */}
+                      <div className="w-full bg-zinc-900 rounded-full h-2 mb-4 overflow-hidden border border-zinc-805">
+                        <div 
+                          className="bg-yellow-500 h-2 rounded-full transition-all duration-500" 
+                          style={{ width: `${Math.min(100, stats.workingDays > 0 ? (stats.presentDays / stats.workingDays) * 100 : 0)}%` }}
+                        />
+                      </div>
+
+                      <div className="flex justify-between items-center">
+                        <span className="text-[9px] px-2 py-0.5 bg-zinc-900 border border-zinc-800 rounded-full text-zinc-400 font-semibold uppercase tracking-wider">
+                          Cycle {cycleDayStr} - {cycleDayStr}
+                        </span>
+                        <div className="flex items-center gap-3 text-[10px] text-zinc-400 font-medium">
+                          <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> On Time: {stats.onTimeCount}</span>
+                          <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-500" /> Late: {stats.lateCount}</span>
+                        </div>
                       </div>
                     </div>
-                  ))}
+
+                    {/* Averages Grid */}
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 shadow-lg">
+                        <span className="text-[9px] text-zinc-500 font-bold uppercase tracking-wider block">Average Hours</span>
+                        <span className="text-base font-bold text-white mt-1 block">{stats.avgHoursStr}</span>
+                      </div>
+                      <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 shadow-lg">
+                        <span className="text-[9px] text-zinc-500 font-bold uppercase tracking-wider block">Avg Check-In</span>
+                        <span className="text-base font-bold text-yellow-500 mt-1 block">{stats.avgCheckInStr}</span>
+                      </div>
+                      <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 shadow-lg">
+                        <span className="text-[9px] text-zinc-500 font-bold uppercase tracking-wider block">On-time Arrival</span>
+                        <span className="text-base font-bold text-emerald-400 mt-1 block">{stats.onTimePercent}%</span>
+                      </div>
+                      <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 shadow-lg">
+                        <span className="text-[9px] text-zinc-500 font-bold uppercase tracking-wider block">Avg Check-out</span>
+                        <span className="text-base font-bold text-white mt-1 block">{stats.avgCheckOutStr}</span>
+                      </div>
+                    </div>
+
+                  </div>
+
+                  {/* Column 3: My Attendance */}
+                  <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-6 flex flex-col shadow-xl min-h-[400px] justify-between">
+                    <div className="w-full flex justify-between items-center mb-6">
+                      <h3 className="text-base font-bold text-white">My Attendance</h3>
+                      <button 
+                        onClick={() => {
+                          const cal = document.getElementById('attendance-calendar-anchor');
+                          if (cal) cal.scrollIntoView({ behavior: 'smooth' });
+                        }}
+                        className="text-[11px] text-yellow-500 font-bold hover:underline"
+                      >
+                        View Stats
+                      </button>
+                    </div>
+
+                    <div className="flex justify-center items-center my-6">
+                      <div className="relative w-36 h-36 flex items-center justify-center bg-zinc-900/50 rounded-full border border-zinc-800">
+                        <div className="text-center flex flex-col items-center">
+                          <span className="text-3xl font-black text-white">{stats.presentDays}</span>
+                          <span className="text-[9px] text-zinc-500 uppercase font-bold tracking-wider mt-0.5">Total Days</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3.5 border-t border-zinc-850 pt-5">
+                      <div className="flex justify-between items-center text-xs font-medium">
+                        <span className="flex items-center gap-2 text-zinc-400">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500" /> On Time
+                        </span>
+                        <span className="text-white font-bold">{stats.onTimeCount}</span>
+                      </div>
+                      <div className="flex justify-between items-center text-xs font-medium">
+                        <span className="flex items-center gap-2 text-zinc-400">
+                          <span className="w-2 h-2 rounded-full bg-amber-500" /> Late
+                        </span>
+                        <span className="text-white font-bold">{stats.lateCount}</span>
+                      </div>
+                      <div className="flex justify-between items-center text-xs font-medium">
+                        <span className="flex items-center gap-2 text-zinc-400">
+                          <span className="w-2 h-2 rounded-full bg-red-500" /> Absent
+                        </span>
+                        <span className="text-white font-bold">{stats.absentCount}</span>
+                      </div>
+                    </div>
+                  </div>
+
                 </div>
-              </div>
+              );
+            })()}
+
+            <div id="attendance-calendar-anchor" className="pt-2">
+              {/* Attendance Calendar */}
+              <AttendanceCalendar allAttendance={allAttendance} leaves={leaves} workStatuses={workStatuses} userShift={user?.shift} />
             </div>
-            
-            {/* Attendance Calendar */}
-            <AttendanceCalendar allAttendance={allAttendance} leaves={leaves} workStatuses={workStatuses} userShift={user?.shift} />
           </div>
         )}
 
@@ -1112,13 +1594,7 @@ export default function EmployeeDashboard() {
         </div>
         )}
 
-        {activeTab === 'Overtime' && (
-          
-        <div className="bg-zinc-950 p-2 sm:p-4 md:p-6 rounded-lg border border-zinc-800 shadow-xl">
-          <h2 className="text-2xl font-bold text-white mb-6">Overtime Logging</h2>
-          <OvertimeView token={localStorage.getItem('tracker_token') || ''} backendUrl={getApiUrl().replace(/\/api$/, '')} />
-        </div>
-        )}
+
 
         {activeTab === 'Leaves' && (
           <div className="space-y-6">
@@ -1534,387 +2010,112 @@ export default function EmployeeDashboard() {
 
         {activeTab === 'Tasks' && (
           
-        <div className="rounded-xl border border-white/10 bg-zinc-900/30 p-2 sm:p-4 md:p-6 ">
-          <h2 className="text-lg font-semibold text-yellow-500 mb-4">My Assigned Tasks</h2>
-          {tasks.length === 0 ? <p className="text-sm text-zinc-400">No tasks assigned.</p> : (
-            <div className="space-y-3 max-h-60 overflow-y-auto pr-2">
-              {tasks.map(task => (
-                <div key={task._id} className="bg-zinc-800 p-4 rounded border border-zinc-700">
-                  <div className="flex justify-between items-start">
-                    <h3 className="text-white font-medium">{task.title}</h3>
-                    <select value={task.status} onChange={(e) => updateTaskStatus(task._id, e.target.value)} className={`text-xs px-2 py-1 rounded font-semibold ${task.status === 'Completed' ? 'bg-green-500/20 text-green-500' : 'bg-yellow-500/20 text-yellow-500'}`}>
-                      <option value="Pending">Pending</option><option value="In Progress">In Progress</option><option value="Completed">Completed</option>
-                    </select>
-                  </div>
-                  <p className="text-sm text-zinc-400 mt-2">{task.description}</p>
-                </div>
-              ))}
+        <div className="rounded-xl border border-white/10 bg-zinc-900/30 p-4 sm:p-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <h2 className="text-lg font-semibold text-yellow-500">My Assigned Tasks</h2>
+            
+            {/* Date Filter Input */}
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-zinc-400 font-medium whitespace-nowrap">Filter by Assigned Date:</label>
+              <input 
+                type="date" 
+                value={taskFilterDate} 
+                onChange={(e) => { setTaskFilterDate(e.target.value); setTaskPage(1); }}
+                className="bg-zinc-800 border border-zinc-700 text-xs text-white rounded-lg p-2 focus:outline-none focus:border-yellow-500"
+              />
+              {taskFilterDate && (
+                <button 
+                  onClick={() => { setTaskFilterDate(''); setTaskPage(1); }}
+                  className="text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-300 px-2 py-2 rounded-lg border border-zinc-700"
+                >
+                  Clear
+                </button>
+              )}
             </div>
-          )}
+          </div>
+
+          {(() => {
+            const filteredTasks = tasks.filter(task => {
+              if (!taskFilterDate) return true;
+              const taskDate = new Date(task.createdAt).toISOString().split('T')[0];
+              return taskDate === taskFilterDate;
+            });
+
+            if (filteredTasks.length === 0) {
+              return <p className="text-sm text-zinc-400 py-4 italic text-center">No tasks match your criteria.</p>;
+            }
+
+            const itemsPerPage = 3;
+            const totalPages = Math.ceil(filteredTasks.length / itemsPerPage);
+            const currentPage = Math.min(taskPage, totalPages);
+            const startIndex = (currentPage - 1) * itemsPerPage;
+            const endIndex = startIndex + itemsPerPage;
+            const paginatedTasks = filteredTasks.slice(startIndex, endIndex);
+
+            return (
+              <div className="space-y-4">
+                <div className="space-y-3 pr-2">
+                  {paginatedTasks.map(task => (
+                    <div key={task._id} className="bg-zinc-850 p-4 rounded-xl border border-zinc-750 hover:border-yellow-500/20 transition-all">
+                      <div className="flex justify-between items-start mb-2">
+                        <div>
+                          <h3 className="text-white font-semibold text-base">{task.title}</h3>
+                          <div className="text-[11px] text-zinc-400 mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                            <span>📅 Assigned: {new Date(task.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                            {task.dueDate && (
+                              <span className="text-yellow-500">⏰ Due: {new Date(task.dueDate).toLocaleDateString(undefined, { dateStyle: 'medium' })}</span>
+                            )}
+                          </div>
+                        </div>
+                        <select 
+                          value={task.status} 
+                          onChange={(e) => updateTaskStatus(task._id, e.target.value)} 
+                          className={`text-xs px-2.5 py-1.5 rounded-lg font-semibold bg-zinc-900 border border-zinc-700 text-white focus:outline-none ${
+                            task.status === 'Completed' ? 'text-emerald-400 border-emerald-500/30' : 
+                            task.status === 'In Progress' ? 'text-blue-400 border-blue-500/30' : 'text-yellow-500 border-yellow-500/30'
+                          }`}
+                        >
+                          <option value="Pending">Pending</option>
+                          <option value="In Progress">In Progress</option>
+                          <option value="Completed">Completed</option>
+                        </select>
+                      </div>
+                      <p className="text-sm text-zinc-300 leading-relaxed bg-zinc-900/40 p-3 rounded-lg border border-zinc-800/40">{task.description}</p>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Pagination Controls */}
+                {totalPages > 1 && (
+                  <div className="flex items-center justify-between border-t border-white/5 pt-4 mt-2">
+                    <span className="text-xs text-zinc-400">
+                      Page <span className="font-semibold text-white">{currentPage}</span> of <span className="font-semibold text-white">{totalPages}</span> (Total {filteredTasks.length} tasks)
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => setTaskPage(p => Math.max(1, p - 1))}
+                        disabled={currentPage === 1}
+                        className="px-3 py-1.5 bg-zinc-850 hover:bg-zinc-850 border border-zinc-750 rounded-lg text-xs font-semibold text-white disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                      >
+                        Previous
+                      </button>
+                      <button
+                        onClick={() => setTaskPage(p => Math.min(totalPages, p + 1))}
+                        disabled={currentPage === totalPages}
+                        className="px-3 py-1.5 bg-zinc-850 hover:bg-zinc-850 border border-zinc-750 rounded-lg text-xs font-semibold text-white disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
         )}
 
-        {activeTab === 'Messaging' && (() => {
-          // ── inline chat handlers ─────────────────────────────────────────
-          const backendUrl = getApiUrl().replace(/\/api$/, '');
-          const token = localStorage.getItem('tracker_token') || '';
 
-          const doLoadChat = async (emp: any) => {
-            setActiveChat(emp);
-            setChatSelectMode(false); setChatSelectedIds(new Set());
-            try {
-              const res = await fetch(`${backendUrl}/api/messages/${emp._id}`, { headers: { Authorization: `Bearer ${token}` } });
-              const data = await res.json();
-              if (data.success) { setMessages(data.data); chatScrollToBottom(); }
-            } catch (e) { console.error(e); }
-          };
-
-          const doSend = async (e: React.FormEvent) => {
-            e.preventDefault();
-            if (!activeChat || (!newMessage.trim() && chatFiles.length === 0)) return;
-            setChatSending(true);
-            const fd = new FormData();
-            fd.append('recipientId', activeChat._id);
-            if (newMessage.trim()) fd.append('content', newMessage.trim());
-            chatFiles.forEach(f => fd.append('files', f));
-            try {
-              const res = await fetch(`${backendUrl}/api/messages`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd });
-              const data = await res.json();
-              if (data.success) { setNewMessage(''); setChatFiles([]); } // socket fires 'newMessage' to sender
-            } catch (e) { console.error(e); } finally { setChatSending(false); }
-          };
-
-          const doEditSubmit = async () => {
-            if (!chatEditingMsg || !chatEditContent.trim()) return;
-            try {
-              const res = await fetch(`${backendUrl}/api/messages/${chatEditingMsg._id}/edit`, { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ content: chatEditContent.trim() }) });
-              const data = await res.json();
-              if (data.success) { setMessages((p: any[]) => p.map((m: any) => m._id === data.data._id ? data.data : m)); setChatEditingMsg(null); setChatEditContent(''); }
-              else alert(data.error || 'Edit failed');
-            } catch (e) { console.error(e); }
-          };
-
-          const doDelete = async (msg: any, forEveryone: boolean) => {
-            try {
-              const res = await fetch(`${backendUrl}/api/messages/${msg._id}/delete`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ deleteForEveryone: forEveryone }) });
-              const data = await res.json();
-              if (data.success) {
-                if (forEveryone) setMessages((p: any[]) => p.map((m: any) => m._id === msg._id ? { ...m, isDeleted: true, content: '', fileUrls: [] } : m));
-                else setMessages((p: any[]) => p.filter((m: any) => m._id !== msg._id));
-              } else alert(data.error || 'Delete failed');
-            } catch (e) { console.error(e); } finally { setChatDeleteTarget(null); }
-          };
-
-          const doReact = async (msgId: string, emoji: string) => {
-            setChatReactionTarget(null);
-            try {
-              const res = await fetch(`${backendUrl}/api/messages/${msgId}/react`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ emoji }) });
-              const data = await res.json();
-              if (data.success) setMessages((p: any[]) => p.map((m: any) => m._id === data.data._id ? data.data : m));
-            } catch (e) { console.error(e); }
-          };
-
-          const doBulkDelete = async () => {
-            for (const id of chatSelectedIds) {
-              const msg = messages.find((m: any) => m._id === id);
-              if (msg) await doDelete(msg, false);
-            }
-            setChatSelectMode(false); setChatSelectedIds(new Set());
-          };
-
-          return (
-          <div
-            className="rounded-xl border border-white/10 bg-zinc-900/30 flex flex-col h-[600px] overflow-hidden relative"
-            onClick={() => { setChatContextMenu(null); setChatReactionTarget(null); }}
-          >
-            {!activeChat ? (
-              // ── Contact List ──────────────────────────────────────────────
-              <>
-                <div className="p-4 border-b border-zinc-800">
-                  <h2 className="text-lg font-bold text-yellow-500">Team Messages</h2>
-                  <p className="text-xs text-zinc-400 mt-0.5">Select a colleague to chat</p>
-                </div>
-                <div className="flex-1 overflow-y-auto p-2 space-y-1">
-                  {colleagues.map((emp: any) => (
-                    <button key={emp._id} onClick={() => doLoadChat(emp)}
-                      className="w-full text-left p-3 rounded-xl border border-transparent hover:bg-zinc-800/50 hover:border-yellow-500/30 flex items-center gap-3 transition-all">
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-yellow-500 to-orange-600 flex items-center justify-center text-black text-sm font-bold flex-shrink-0">
-                        {emp.firstName?.[0]}{emp.lastName?.[0]}
-                      </div>
-                      <div>
-                        <div className="text-sm font-semibold text-white">{emp.firstName} {emp.lastName}</div>
-                        <div className="text-xs text-zinc-500 capitalize">{emp.role}</div>
-                      </div>
-                    </button>
-                  ))}
-                  {colleagues.length === 0 && <p className="text-center text-zinc-500 text-sm mt-6">No colleagues found.</p>}
-                </div>
-              </>
-            ) : (
-              // ── Chat View ─────────────────────────────────────────────────
-              <>
-                {/* Header */}
-                <div className="flex items-center gap-3 px-4 py-3 border-b border-zinc-800 bg-zinc-900/90 flex-shrink-0">
-                  <button onClick={() => setActiveChat(null)} className="text-zinc-400 hover:text-white"><ArrowLeft className="w-5 h-5" /></button>
-                  <div className="w-9 h-9 rounded-full bg-gradient-to-br from-yellow-500 to-orange-600 flex items-center justify-center text-black text-sm font-bold flex-shrink-0">
-                    {activeChat.firstName?.[0]}{activeChat.lastName?.[0]}
-                  </div>
-                  <div className="flex-1">
-                    <div className="font-bold text-white text-sm">{activeChat.firstName} {activeChat.lastName}</div>
-                    <div className="text-xs text-green-400 flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-green-400 inline-block animate-pulse" />Online</div>
-                  </div>
-                  {chatSelectMode ? (
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-zinc-400">{chatSelectedIds.size} selected</span>
-                      <button onClick={() => { const text = messages.filter((m: any) => chatSelectedIds.has(m._id)).map((m: any) => m.content).filter(Boolean).join('\n'); navigator.clipboard.writeText(text); setChatSelectMode(false); setChatSelectedIds(new Set()); }}
-                        disabled={chatSelectedIds.size === 0} className="px-2.5 py-1 text-xs bg-zinc-800 hover:bg-zinc-700 text-white rounded-lg disabled:opacity-40 flex items-center gap-1">
-                        <Copy className="w-3 h-3" /> Copy
-                      </button>
-                      <button onClick={doBulkDelete} disabled={chatSelectedIds.size === 0} className="px-2.5 py-1 text-xs bg-red-900/40 hover:bg-red-900/60 text-red-400 rounded-lg disabled:opacity-40 flex items-center gap-1">
-                        <Trash2 className="w-3 h-3" /> Delete for Me
-                      </button>
-                      <button onClick={() => { setChatSelectMode(false); setChatSelectedIds(new Set()); }} className="p-1 text-zinc-400 hover:text-white"><X className="w-4 h-4" /></button>
-                    </div>
-                  ) : (
-                    <button onClick={() => setChatSelectMode(true)} className="text-xs text-zinc-400 hover:text-white px-3 py-1.5 rounded-lg bg-zinc-800/50 hover:bg-zinc-800">Select</button>
-                  )}
-                </div>
-
-                {/* Messages */}
-                <div className="flex-1 overflow-y-auto px-4 py-3 space-y-1" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(255,255,255,0.02) 1px, transparent 0)', backgroundSize: '24px 24px' }}>
-                  {messages.length === 0 && <p className="text-center text-zinc-500 text-sm mt-8">Say hi to {activeChat.firstName}! 👋</p>}
-                  {messages.map((msg: any, idx: number) => {
-                    const isMe = msg.sender?._id === user?._id;
-                    const prevMsg = idx > 0 ? messages[idx - 1] : null;
-                    const showSpace = prevMsg && (prevMsg as any).sender?._id !== msg.sender?._id;
-                    const isSelected = chatSelectedIds.has(msg._id);
-                    const canEdit = isMe && chatCanModify(msg.createdAt) && !msg.isDeleted && !!msg.content;
-                    const canDelEveryone = isMe && chatCanModify(msg.createdAt) && !msg.isDeleted;
-                    const groupedReactions: Record<string, number> = {};
-                    (msg.reactions || []).forEach((r: any) => { groupedReactions[r.emoji] = (groupedReactions[r.emoji] || 0) + 1; });
-                    return (
-                      <div key={`${msg._id}-${idx}`} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} ${showSpace ? 'mt-5' : 'mt-1'} group relative`}>
-                        {/* Reaction picker ABOVE bubble */}
-                        {chatReactionTarget === msg._id && (
-                          <div className={`flex items-center gap-1 bg-zinc-800 border border-zinc-700 rounded-2xl px-3 py-2 shadow-xl mb-1.5 z-20 ${isMe ? 'self-end' : 'self-start'}`} onClick={(e) => e.stopPropagation()}>
-                            {CHAT_EMOJIS.map(emoji => (
-                              <button key={emoji} onClick={(e) => { e.stopPropagation(); doReact(msg._id, emoji); }} className="text-lg hover:scale-125 transition-transform p-1 rounded-full hover:bg-zinc-700">{emoji}</button>
-                            ))}
-                          </div>
-                        )}
-                        {/* Reactions display ABOVE bubble */}
-                        {Object.keys(groupedReactions).length > 0 && (
-                          <div className={`flex gap-1 mb-1 flex-wrap ${isMe ? 'justify-end' : 'justify-start'}`}>
-                            {Object.entries(groupedReactions).map(([emoji, count]) => (
-                              <button key={emoji} onClick={(e) => { e.stopPropagation(); doReact(msg._id, emoji); }}
-                                className="flex items-center gap-0.5 bg-zinc-800 border border-zinc-700 rounded-full px-2 py-0.5 text-xs hover:bg-zinc-700">
-                                <span>{emoji}</span>{count > 1 && <span className="text-zinc-400 text-[10px]">{count}</span>}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        {/* Bubble + hover buttons */}
-                        <div className="flex items-end gap-1.5 max-w-[85%]">
-                          {chatSelectMode && (
-                            <div className={`flex-shrink-0 ${isMe ? 'order-last ml-1' : 'mr-1'}`}>
-                              <button onClick={() => { const next = new Set(chatSelectedIds); next.has(msg._id) ? next.delete(msg._id) : next.add(msg._id); setChatSelectedIds(next); }}
-                                className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-yellow-500 border-yellow-500' : 'border-zinc-600 hover:border-yellow-500'}`}>
-                                {isSelected && <Check className="w-3 h-3 text-black" />}
-                              </button>
-                            </div>
-                          )}
-                          <div
-                            className={`relative rounded-2xl px-4 py-2.5 text-sm shadow-md transition-all ${isMe ? 'bg-yellow-500 text-black rounded-tr-sm' : 'bg-zinc-800 text-white rounded-tl-sm border border-zinc-700'} ${isSelected ? 'ring-2 ring-yellow-400/60' : ''}`}
-                            onClick={chatSelectMode ? () => { const next = new Set(chatSelectedIds); next.has(msg._id) ? next.delete(msg._id) : next.add(msg._id); setChatSelectedIds(next); } : undefined}
-                            onContextMenu={(e) => { if (chatSelectMode) return; e.preventDefault(); e.stopPropagation(); setChatContextMenu({ msgId: msg._id, x: e.clientX, y: e.clientY }); setChatReactionTarget(null); }}
-                          >
-                            {msg.isDeleted ? (
-                              <span className={`italic text-xs ${isMe ? 'text-black/50' : 'text-zinc-500'}`}>This message was deleted</span>
-                            ) : (
-                              <>
-                                {msg.content && <p className="whitespace-pre-wrap break-words leading-relaxed">{msg.content}</p>}
-                                {(msg.fileUrls || []).length > 0 && (
-                                  <div className="mt-2 space-y-1.5">
-                                    {(msg.fileUrls || []).filter(chatIsImage).length > 0 && (
-                                      <div className={`grid gap-1 ${(msg.fileUrls || []).filter(chatIsImage).length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                                        {(msg.fileUrls || []).filter(chatIsImage).map((url: string, i: number) => (
-                                          <img key={i} src={url} alt="" className="rounded-lg cursor-pointer object-cover max-h-40 w-full border border-black/10 hover:opacity-90" onClick={() => window.open(url, '_blank')} />
-                                        ))}
-                                      </div>
-                                    )}
-                                    {(msg.fileUrls || []).filter((u: string) => !chatIsImage(u)).map((url: string, i: number) => (
-                                      <a key={i} href={url} target="_blank" rel="noreferrer" className="flex items-center gap-2 bg-black/15 px-3 py-2 rounded-lg text-xs font-medium hover:bg-black/25">
-                                        {chatFileIcon(url)}<span className="truncate flex-1">{chatGetFileName(url)}</span><Download className="w-3 h-3 opacity-60" />
-                                      </a>
-                                    ))}
-                                  </div>
-                                )}
-                                {msg.isEdited && <span className={`text-[9px] italic mt-0.5 block ${isMe ? 'text-black/50' : 'text-zinc-500'}`}>edited</span>}
-                              </>
-                            )}
-                          </div>
-                          {!chatSelectMode && !msg.isDeleted && (
-                            <div className={`flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 ${isMe ? 'order-first' : 'order-last'}`}>
-                              <button onClick={(e) => { e.stopPropagation(); setChatReactionTarget(chatReactionTarget === msg._id ? null : msg._id); setChatContextMenu(null); }}
-                                className="p-1.5 rounded-full text-zinc-400 hover:text-yellow-400 hover:bg-zinc-700">
-                                <SmilePlus className="w-4 h-4" />
-                              </button>
-                              <button onClick={(e) => { e.stopPropagation(); setChatContextMenu({ msgId: msg._id, x: e.clientX, y: e.clientY }); setChatReactionTarget(null); }}
-                                className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-zinc-700">
-                                <MoreVertical className="w-4 h-4" />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                        <span className="text-[9px] text-zinc-600 mt-0.5 px-1 select-none">
-                          {chatFormatTime(msg.createdAt)}
-                          {isMe && !msg.isDeleted && <CheckCheck className="w-2.5 h-2.5 inline ml-1 text-zinc-600" />}
-                        </span>
-                      </div>
-                    );
-                  })}
-                  <div ref={chatEndRef} />
-                </div>
-
-                {/* Input */}
-                {!chatSelectMode && (
-                  <div className="flex-shrink-0 bg-zinc-900 border-t border-zinc-800">
-                    {/* File previews */}
-                    {chatFiles.length > 0 && (
-                      <div className="flex flex-wrap gap-2 px-3 pt-2">
-                        {chatFiles.map((f, i) => (
-                          <div key={i} className="flex items-center gap-2 bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-1.5 text-xs max-w-[160px]">
-                            {chatIsImage(f.name) ? <img src={URL.createObjectURL(f)} className="w-7 h-7 rounded object-cover" alt="" /> : chatFileIcon(f.name)}
-                            <span className="truncate text-zinc-300">{f.name}</span>
-                            <button onClick={() => setChatFiles(p => p.filter((_, idx) => idx !== i))} className="ml-1 text-zinc-500 hover:text-red-400"><X className="w-3 h-3" /></button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {/* Edit banner */}
-                    {chatEditingMsg && (
-                      <div className="flex items-center gap-2 px-4 py-2 bg-yellow-500/10 border-b border-yellow-500/20">
-                        <Pencil className="w-4 h-4 text-yellow-500 flex-shrink-0" />
-                        <span className="text-xs text-yellow-400 flex-1 truncate">Editing: {chatEditingMsg.content}</span>
-                        <button onClick={() => { setChatEditingMsg(null); setChatEditContent(''); setNewMessage(''); }} className="text-zinc-400 hover:text-white"><X className="w-4 h-4" /></button>
-                      </div>
-                    )}
-                    <form onSubmit={chatEditingMsg ? (e) => { e.preventDefault(); doEditSubmit(); } : doSend} className="flex gap-2 items-end p-3">
-                      <input ref={chatFileInputRef} type="file" id="empChatFiles" className="hidden" multiple
-                        accept="image/*,.pdf,.xls,.xlsx,.csv,.doc,.docx,.txt,.zip"
-                        onChange={(e) => { if (e.target.files) setChatFiles(p => [...p, ...Array.from(e.target.files!)]); e.target.value = ''; }} />
-                      <label htmlFor="empChatFiles"
-                        className={`cursor-pointer w-10 h-10 flex items-center justify-center rounded-full flex-shrink-0 transition-colors ${chatFiles.length > 0 ? 'text-yellow-500 bg-yellow-500/10' : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'}`}
-                        title="Attach files">
-                        <Paperclip className="w-5 h-5" />
-                      </label>
-                      <div className="flex-1 bg-zinc-950 rounded-2xl border border-zinc-800 focus-within:border-yellow-500/50 overflow-hidden">
-                        <textarea
-                          ref={chatTextareaRef}
-                          value={chatEditingMsg ? chatEditContent : newMessage}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            if (val.length > MAX_MSG_CHARS) return;
-                            chatEditingMsg ? setChatEditContent(val) : setNewMessage(val);
-                            e.target.style.height = 'auto';
-                            e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
-                          }}
-                          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); chatEditingMsg ? doEditSubmit() : doSend(e as any); } }}
-                          placeholder={chatEditingMsg ? 'Edit your message...' : 'Type a message... (Shift+Enter for new line)'}
-                          className="w-full bg-transparent px-4 py-3 text-sm text-white focus:outline-none resize-none leading-relaxed min-h-[44px] max-h-[120px]"
-                          disabled={chatSending} spellCheck rows={1}
-                        />
-                        {(chatEditingMsg ? chatEditContent : newMessage).length > 0 && (
-                          <div className="flex justify-end px-3 pb-1.5">
-                            <span className={`text-[9px] tabular-nums ${(chatEditingMsg ? chatEditContent : newMessage).length > MAX_MSG_CHARS * 0.9 ? 'text-red-400' : 'text-zinc-600'}`}>
-                              {(chatEditingMsg ? chatEditContent : newMessage).length}/{MAX_MSG_CHARS}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                      <button type="submit"
-                        disabled={(!(chatEditingMsg ? chatEditContent : newMessage).trim() && chatFiles.length === 0) || chatSending}
-                        className="bg-yellow-500 text-black w-10 h-10 rounded-full flex items-center justify-center font-bold hover:bg-yellow-400 disabled:opacity-40 flex-shrink-0">
-                        {chatSending ? <Loader2 className="w-4 h-4 animate-spin" /> : chatEditingMsg ? <Check className="w-4 h-4" /> : <Send className="w-4 h-4 ml-0.5" />}
-                      </button>
-                    </form>
-                  </div>
-                )}
-
-                {/* Context Menu */}
-                {chatContextMenu && (() => {
-                  const msg = messages.find((m: any) => m._id === chatContextMenu.msgId);
-                  if (!msg) return null;
-                  const isMe = msg.sender?._id === user?._id;
-                  const canEdit = isMe && chatCanModify(msg.createdAt) && !msg.isDeleted && !!msg.content;
-                  const canDelEveryone = isMe && chatCanModify(msg.createdAt) && !msg.isDeleted;
-                  return (
-                    <div className="fixed z-50 bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl overflow-hidden min-w-[180px] py-1"
-                      style={{ left: Math.min(chatContextMenu.x, window.innerWidth - 200), top: Math.min(chatContextMenu.y, window.innerHeight - 260) }}
-                      onClick={(e) => e.stopPropagation()}>
-                      {!msg.isDeleted && (
-                        <div className="flex items-center justify-around px-2 py-1.5 border-b border-zinc-800">
-                          {CHAT_EMOJIS.map(emoji => (
-                            <button
-                              key={emoji}
-                              onClick={(e) => { e.stopPropagation(); doReact(msg._id, emoji); setChatContextMenu(null); }}
-                              className="text-lg hover:scale-125 transition-transform p-1 rounded-full hover:bg-zinc-800"
-                            >
-                              {emoji}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      {msg.content && !msg.isDeleted && (
-                        <button onClick={() => { navigator.clipboard.writeText(msg.content); setChatContextMenu(null); }}
-                          className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-zinc-300 hover:bg-zinc-800">
-                          <Copy className="w-4 h-4 text-zinc-500" /> Copy Text
-                        </button>
-                      )}
-                      {canEdit && (
-                        <button onClick={() => { setChatEditingMsg(msg); setChatEditContent(msg.content); setChatContextMenu(null); chatTextareaRef.current?.focus(); }}
-                          className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-zinc-300 hover:bg-zinc-800">
-                          <Pencil className="w-4 h-4 text-yellow-500" /> Edit
-                        </button>
-                      )}
-                      {(msg.fileUrls || []).map((url: string, i: number) => (
-                        <a key={i} href={url} download target="_blank" rel="noreferrer" className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-zinc-300 hover:bg-zinc-800">
-                          <Download className="w-4 h-4 text-blue-400" /> Save File {(msg.fileUrls || []).length > 1 ? i + 1 : ''}
-                        </a>
-                      ))}
-                      <div className="h-px bg-zinc-800 my-1" />
-                      <button onClick={() => { doDelete(msg, false); setChatContextMenu(null); }}
-                        className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-zinc-300 hover:bg-zinc-800">
-                        <Trash2 className="w-4 h-4 text-zinc-500" /> Delete for Me
-                      </button>
-                      {canDelEveryone && (
-                        <button onClick={() => { setChatDeleteTarget(msg); setChatContextMenu(null); }}
-                          className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-400 hover:bg-red-950/40">
-                          <Trash2 className="w-4 h-4" /> Delete for Everyone
-                        </button>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                {/* Delete confirmation modal */}
-                {chatDeleteTarget && (
-                  <div className="absolute inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={() => setChatDeleteTarget(null)}>
-                    <div className="bg-zinc-900 border border-zinc-700 rounded-2xl p-6 max-w-sm w-full shadow-2xl" onClick={(e) => e.stopPropagation()}>
-                      <h3 className="text-base font-bold text-white mb-2">Delete for Everyone?</h3>
-                      <p className="text-sm text-zinc-400 mb-6">This message will be permanently deleted for all participants.</p>
-                      <div className="flex gap-3">
-                        <button onClick={() => setChatDeleteTarget(null)} className="flex-1 px-4 py-2.5 text-sm rounded-xl bg-zinc-800 text-zinc-300 hover:bg-zinc-700 font-medium">Cancel</button>
-                        <button onClick={() => doDelete(chatDeleteTarget, true)} className="flex-1 px-4 py-2.5 text-sm rounded-xl bg-red-600 text-white hover:bg-red-500 font-bold">Delete</button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-          );
-        })()}
 
       </div>
 

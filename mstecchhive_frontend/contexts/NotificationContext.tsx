@@ -49,12 +49,23 @@ const NotificationContext = createContext<NotificationContextType>({
 export const useNotifications = () => useContext(NotificationContext);
 
 const STORAGE_KEY = 'mstech_notifications';
+const AUTO_DELETE_TIMEOUT = 2 * 24 * 60 * 60 * 1000; // 2 days in ms
+
+function cleanOldNotifications(notifications: AppNotification[]): AppNotification[] {
+  const now = Date.now();
+  return notifications.filter(n => {
+    if (!n.createdAt) return true;
+    const age = now - new Date(n.createdAt).getTime();
+    return age < AUTO_DELETE_TIMEOUT;
+  });
+}
 
 function loadFromStorage(userId: string): AppNotification[] {
   try {
     const raw = localStorage.getItem(`${STORAGE_KEY}_${userId}`);
     if (!raw) return [];
-    return JSON.parse(raw) as AppNotification[];
+    const parsed = JSON.parse(raw) as AppNotification[];
+    return cleanOldNotifications(parsed);
   } catch {
     return [];
   }
@@ -96,6 +107,21 @@ export function NotificationProvider({ children, userId, role }: NotificationPro
     saveToStorage(userId, notifications);
   }, [notifications, userId]);
 
+  // Periodic cleanup of notifications older than 2 days
+  useEffect(() => {
+    if (!userId) return;
+    const interval = setInterval(() => {
+      setNotifications(prev => {
+        const cleaned = cleanOldNotifications(prev);
+        if (cleaned.length !== prev.length) {
+          return cleaned;
+        }
+        return prev;
+      });
+    }, 60000); // Check every minute
+    return () => clearInterval(interval);
+  }, [userId]);
+
   // Try to fetch from backend (non-blocking)
   const refreshNotifications = useCallback(async () => {
     if (!userId) return;
@@ -110,7 +136,7 @@ export function NotificationProvider({ children, userId, role }: NotificationPro
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.notifications)) {
-          setNotifications(data.notifications);
+          setNotifications(cleanOldNotifications(data.notifications));
         }
       }
     } catch {
@@ -127,7 +153,7 @@ export function NotificationProvider({ children, userId, role }: NotificationPro
       isRead: false,
       createdAt: new Date().toISOString(),
     };
-    setNotifications(prev => [newNotif, ...prev]);
+    setNotifications(prev => cleanOldNotifications([newNotif, ...prev]));
   }, []);
 
   const markAsRead = useCallback((id: string) => {

@@ -38,7 +38,7 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
   const CACHE_KEY = mode === 'create' ? 'createEmployeeDraft' : `editEmployeeDraft_${employee?._id}`;
 
   const [formData, setFormData] = useState<CreateEmployeeData>(() => {
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && mode === 'create') {
       const saved = localStorage.getItem(CACHE_KEY);
       if (saved) return JSON.parse(saved);
     }
@@ -100,6 +100,7 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
       basicSalary: employee?.basicSalary !== undefined ? employee.basicSalary : 20000,
       educationalDocuments: employee?.educationalDocuments || [],
       professionalDocuments: employee?.professionalDocuments || [],
+      personalDocuments: employee?.personalDocuments || [],
     };
   });
 
@@ -115,6 +116,7 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
   const [uploadingImage, setUploadingImage] = useState(false);
   const [isUploadingDocs, setIsUploadingDocs] = useState(false);
   const [isUploadingProfDocs, setIsUploadingProfDocs] = useState(false);
+  const [isUploadingPersonalDocs, setIsUploadingPersonalDocs] = useState(false);
   const [isUploadingSignature, setIsUploadingSignature] = useState(false);
   const [selectedSignatureFile, setSelectedSignatureFile] = useState<File | null>(null);
   const [showSignatureCropper, setShowSignatureCropper] = useState(false);
@@ -371,6 +373,68 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
     setFormData(prev => ({
       ...prev,
       professionalDocuments: prev.professionalDocuments?.filter((_, i) => i !== index) || []
+    }));
+  };
+
+  const handlePersonalDocumentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    
+    const newDocs = [...(formData.personalDocuments || [])];
+    
+    // Validation: Maximum number of files (e.g., 5 total)
+    if (newDocs.length + files.length > 5) {
+      toast.error('Limit Exceeded', 'You can upload a maximum of 5 personal documents.');
+      return;
+    }
+
+    setIsUploadingPersonalDocs(true);
+    
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+
+      // Validation: File size limit (e.g., 5MB)
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error('File Too Large', `${file.name} is larger than the 5MB limit.`);
+        continue;
+      }
+
+      // Validation: File type (PDF or Image)
+      const isImage = file.type.startsWith('image/');
+      const isPdf = file.type === 'application/pdf';
+      if (!isImage && !isPdf) {
+        toast.error('Invalid File Type', `${file.name} must be a PDF or Image file.`);
+        continue;
+      }
+
+      try {
+        const response = await uploadService.uploadDocument(file);
+        if (response.success && response.data) {
+          newDocs.push({
+            name: file.name.split('.')[0] || 'Document',
+            originalName: file.name,
+            url: response.data.url,
+            size: file.size,
+            mimeType: file.type,
+            uploadDate: new Date().toISOString()
+          });
+        }
+      } catch (err: any) {
+        toast.error('Upload Failed', err.message || 'Failed to upload document');
+      }
+    }
+    
+    setFormData(prev => ({
+      ...prev,
+      personalDocuments: newDocs
+    }));
+    setIsUploadingPersonalDocs(false);
+  };
+
+  const handleRemovePersonalDocument = (index: number) => {
+    setFormData(prev => ({
+      ...prev,
+      personalDocuments: prev.personalDocuments?.filter((_, i) => i !== index) || []
     }));
   };
 
@@ -1208,7 +1272,7 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
             <div className="border-t border-border/50 pt-2 space-y-2">
               <h3 className="text-xs font-bold text-yellow-500">Documents & Signatures</h3>
               
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 {/* Digital Signature */}
                 <div ref={signatureContainerRef} className="bg-background/30 p-3 rounded-xl border border-border/50 space-y-2 text-xs relative">
                   <h4 className="font-bold text-foreground text-xs">Digital Signature</h4>
@@ -1396,6 +1460,64 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
                         className="w-full py-2 border-dashed border border-border/50 rounded-xl flex flex-col items-center gap-1 text-xs"
                       >
                         {isUploadingProfDocs ? (
+                          <span className="flex items-center gap-1.5">
+                            <div className="animate-spin rounded-full h-3.5 w-3.5 border-2 border-primary border-t-transparent" />
+                            Uploading...
+                          </span>
+                        ) : (
+                          <span>Upload PDF or Image Document(s)</span>
+                        )}
+                      </Button>
+                      <p className="text-[10px] text-muted-foreground mt-1.5 text-center">
+                        Only images/PDFs are allowed
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Personal Documents */}
+                <div className="bg-background/30 p-3 rounded-xl border border-border/50 space-y-2 text-xs">
+                  <h4 className="font-bold text-foreground text-xs">Personal Documents</h4>
+                  <div className="space-y-2">
+                    {formData.personalDocuments && formData.personalDocuments.length > 0 && (
+                      <div className="space-y-1">
+                        {formData.personalDocuments.map((doc, index) => (
+                          <div key={index} className="flex items-center justify-between bg-card border border-border/50 px-3 py-1 rounded-lg text-[11px]">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedDoc(doc)}
+                              className="text-primary hover:underline font-medium truncate max-w-[150px] text-left"
+                            >
+                              {doc.originalName || doc.name}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemovePersonalDocument(index)}
+                              className="text-destructive hover:text-destructive/80 transition-colors p-0.5"
+                            >
+                              <X size={12} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div>
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/*,application/pdf"
+                        id="personalDocsInput"
+                        onChange={handlePersonalDocumentUpload}
+                        className="hidden"
+                      />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => document.getElementById('personalDocsInput')?.click()}
+                        disabled={isUploadingPersonalDocs}
+                        className="w-full py-2 border-dashed border border-border/50 rounded-xl flex flex-col items-center gap-1 text-xs"
+                      >
+                        {isUploadingPersonalDocs ? (
                           <span className="flex items-center gap-1.5">
                             <div className="animate-spin rounded-full h-3.5 w-3.5 border-2 border-primary border-t-transparent" />
                             Uploading...

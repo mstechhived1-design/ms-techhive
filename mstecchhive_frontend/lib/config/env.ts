@@ -32,7 +32,7 @@ export const getApiUrl = (): string => {
   if (isBrowser) {
     hostname = window.location.hostname;
   }
-  const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname.startsWith('192.168.') || hostname.startsWith('10.');
+  const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname.startsWith('192.168.') || hostname.startsWith('10.') || /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(hostname);
   const isVercelDomain = hostname.includes('.vercel.app') || hostname.includes('.vercel.sh');
   const isProduction = !isLocalhost && (isBrowser || process.env.NODE_ENV === 'production');
   
@@ -176,7 +176,7 @@ export const validateEnv = (): { valid: boolean; errors: string[] } => {
 // Log environment configuration (always log in browser for debugging)
 if (typeof window !== 'undefined') {
   const hostname = window.location.hostname;
-  const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname.startsWith('192.168.') || hostname.startsWith('10.');
+  const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname.startsWith('192.168.') || hostname.startsWith('10.') || /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(hostname);
   
   const envInfo = {
     apiUrl: env.apiUrl,

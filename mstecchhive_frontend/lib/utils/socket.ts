@@ -21,20 +21,8 @@ import { env } from '../config/env';
  * @returns The socket server URL (empty string in production/serverless)
  */
 export function getSocketUrl(): string {
-  // Check if we're in production/serverless
-  const isBrowser = typeof window !== 'undefined';
-  const isProduction = isBrowser && window.location.hostname !== 'localhost';
-  const isVercelDomain = isBrowser && 
-    (window.location.hostname.includes('.vercel.app') || 
-     window.location.hostname.includes('.vercel.sh'));
-  
-  // Disable Socket.IO in production/serverless (not supported by Vercel serverless)
-  if (isProduction || isVercelDomain) {
-    return '';
-  }
-  
-  // Check for explicit socket URL first (development only)
-  if (env.socketUrl && env.socketUrl.trim() !== '' && !env.socketUrl.includes('localhost')) {
+  // Check for explicit socket URL first
+  if (env.socketUrl && env.socketUrl.trim() !== '') {
     return env.socketUrl;
   }
 
@@ -45,7 +33,7 @@ export function getSocketUrl(): string {
   let baseUrl = apiUrl.replace(/\/api\/?$/, '');
   
   // Default to localhost:5001 in development
-  if (!baseUrl || baseUrl.trim().length === 0 || baseUrl.includes('localhost')) {
+  if (!baseUrl || baseUrl.trim().length === 0) {
     return 'http://localhost:5001';
   }
 

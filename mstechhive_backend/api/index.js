@@ -63,7 +63,7 @@ const corsOptions = {
       callback(null, true);
     } else if (!isProduction) {
       // In development, allow localhost and local network IP patterns
-      if (origin.includes('localhost') || origin.includes('127.0.0.1') || origin.startsWith('http://192.168.') || origin.startsWith('http://10.')) {
+      if (origin.includes('localhost') || origin.includes('127.0.0.1') || origin.startsWith('http://192.168.') || origin.startsWith('http://10.') || /^http:\/\/172\.(1[6-9]|2[0-9]|3[0-1])\./.test(origin)) {
         callback(null, true);
       } else {
         logger.warn(`CORS blocked origin in development: ${origin}`);
@@ -102,61 +102,6 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Rate limiting - apply to all /api routes
 app.use('/api', apiLimiter);
-
-// Import routes
-import routes from '../routes/index.js';
-
-// Mount routes at /api
-// Routes are defined relative to /api, so /api/auth, /api/jobs, etc.
-app.use('/api', routes);
-
-// Health check route at /api/health (routes file also has one, but this is a fallback)
-app.get('/api/health', (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: 'Server is running',
-    timestamp: new Date().toISOString(),
-    environment: process.env.NODE_ENV || 'development',
-    platform: isVercel ? 'vercel' : 'server',
-    mongodb: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
-  });
-});
-
-// Root route for Vercel (when accessing the function directly)
-app.get('/', (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: 'API Server is running',
-    timestamp: new Date().toISOString(),
-    environment: process.env.NODE_ENV || 'development',
-    platform: isVercel ? 'vercel' : 'server',
-    endpoints: {
-      health: '/api/health',
-      api: '/api',
-    },
-  });
-});
-
-// Catch-all for /api root
-app.get('/api', (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: 'API Server is running',
-    timestamp: new Date().toISOString(),
-    environment: process.env.NODE_ENV || 'development',
-    platform: isVercel ? 'vercel' : 'server',
-    endpoints: {
-      health: '/api/health',
-      auth: '/api/auth',
-      jobs: '/api/jobs',
-      products: '/api/products',
-      projects: '/api/projects',
-    },
-  });
-});
-
-// Error handler (must be last)
-app.use(errorHandler);
 
 // Import database connection function
 import connectDB from '../config/database.js';
@@ -255,6 +200,61 @@ app.use(async (req, res, next) => {
 initializeDatabase().catch((error) => {
   logger.warn('Initial database connection attempt failed, will retry on first request:', error.message);
 });
+
+// Import routes
+import routes from '../routes/index.js';
+
+// Mount routes at /api
+// Routes are defined relative to /api, so /api/auth, /api/jobs, etc.
+app.use('/api', routes);
+
+// Health check route at /api/health (routes file also has one, but this is a fallback)
+app.get('/api/health', (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: 'Server is running',
+    timestamp: new Date().toISOString(),
+    environment: process.env.NODE_ENV || 'development',
+    platform: isVercel ? 'vercel' : 'server',
+    mongodb: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+  });
+});
+
+// Root route for Vercel (when accessing the function directly)
+app.get('/', (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: 'API Server is running',
+    timestamp: new Date().toISOString(),
+    environment: process.env.NODE_ENV || 'development',
+    platform: isVercel ? 'vercel' : 'server',
+    endpoints: {
+      health: '/api/health',
+      api: '/api',
+    },
+  });
+});
+
+// Catch-all for /api root
+app.get('/api', (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: 'API Server is running',
+    timestamp: new Date().toISOString(),
+    environment: process.env.NODE_ENV || 'development',
+    platform: isVercel ? 'vercel' : 'server',
+    endpoints: {
+      health: '/api/health',
+      auth: '/api/auth',
+      jobs: '/api/jobs',
+      products: '/api/products',
+      projects: '/api/projects',
+    },
+  });
+});
+
+// Error handler (must be last)
+app.use(errorHandler);
 
 // Export handler for Vercel serverless functions
 // For Express apps, we can export the app directly

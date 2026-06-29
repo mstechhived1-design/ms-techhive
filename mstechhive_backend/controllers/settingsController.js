@@ -16,7 +16,8 @@ export const updateCompanyDetails = async (req, res) => {
   try {
     const { 
       doorNumber, landmark, street, city, district, state, pincode, maxDistance,
-      companyPhone, companyEmail, companyLogo, companyStamp
+      companyPhone, companyEmail, companyLogo, companyStamp,
+      salaryCycleStartDate, salaryCycleEndDate
     } = req.body;
     let latitude = req.body.latitude;
     let longitude = req.body.longitude;
@@ -40,7 +41,9 @@ export const updateCompanyDetails = async (req, res) => {
       companyPhone: companyPhone || '',
       companyEmail: companyEmail || '',
       companyLogo: companyLogo || '',
-      companyStamp: companyStamp || ''
+      companyStamp: companyStamp || '',
+      salaryCycleStartDate: salaryCycleStartDate || '',
+      salaryCycleEndDate: salaryCycleEndDate || ''
     };
 
     const settings = await Settings.findOneAndUpdate(

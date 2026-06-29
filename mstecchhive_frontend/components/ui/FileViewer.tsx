@@ -31,6 +31,18 @@ export function FileViewer({
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
   const [loadingPdf, setLoadingPdf] = useState(false);
   const [pdfError, setPdfError] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => {
+      const userAgentMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+      const screenMobile = window.matchMedia('(max-width: 768px)').matches;
+      setIsMobile(userAgentMobile || screenMobile);
+    };
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
 
   // Reusable File Detection Helper
   const detectFileType = (url: string, name: string, mime?: string) => {
@@ -104,6 +116,11 @@ export function FileViewer({
 
   // Define resolvedUrl and rewrite Cloudinary PDF/text URLs to backend proxy
   let resolvedUrl = fileUrl || '';
+  if (resolvedUrl && !resolvedUrl.startsWith('http') && !resolvedUrl.startsWith('data:')) {
+    const backendBase = env.apiUrl.replace(/\/api\/?$/, '');
+    const cleanPath = resolvedUrl.startsWith('/') ? resolvedUrl : `/${resolvedUrl}`;
+    resolvedUrl = `${backendBase}${cleanPath}`;
+  }
   const fileType = fileUrl ? detectFileType(fileUrl, fileName, mimeType) : 'unknown';
 
   if (fileType === 'pdf' || fileType === 'text') {
@@ -173,11 +190,32 @@ export function FileViewer({
     }
   };
 
+  const triggerDownload = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    try {
+      const response = await fetch(resolvedUrl);
+      if (!response.ok) throw new Error('Download failed');
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(blobUrl);
+    } catch (err) {
+      console.error('Failed to download file:', err);
+      window.open(resolvedUrl, '_blank');
+    }
+  };
+
   useEffect(() => {
     if (fileType === 'text') {
       loadTextContent();
     }
-    if (fileType === 'pdf' && resolvedUrl) {
+    if (fileType === 'pdf' && resolvedUrl && !isMobile) {
       // Revoke previous blob URL to free memory
       if (pdfBlobUrl) URL.revokeObjectURL(pdfBlobUrl);
       loadPdfBlob(resolvedUrl);
@@ -186,7 +224,7 @@ export function FileViewer({
     return () => {
       if (pdfBlobUrl) URL.revokeObjectURL(pdfBlobUrl);
     };
-  }, [resolvedUrl, fileType]);
+  }, [resolvedUrl, fileType, isMobile]);
 
   // Render based on type
   if (fileType === 'image') {
@@ -204,13 +242,42 @@ export function FileViewer({
   if (fileType === 'pdf') {
     return (
       <div className="w-full h-[60vh] min-h-[400px] bg-zinc-900 rounded-lg overflow-hidden border border-white/10 relative flex items-center justify-center">
-        {loadingPdf && (
+        {loadingPdf && !isMobile && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-zinc-900 z-10">
             <RefreshCw className="w-8 h-8 text-yellow-500 animate-spin" />
             <p className="text-zinc-400 text-sm">Loading PDF...</p>
           </div>
         )}
-        {pdfError && !loadingPdf && (
+        {isMobile && (
+          <div className="flex flex-col items-center gap-4 text-center p-6 max-w-sm">
+            <div className="w-16 h-16 bg-yellow-500/10 border border-yellow-500/20 rounded-2xl flex items-center justify-center">
+              <FileText className="w-8 h-8 text-yellow-500" />
+            </div>
+            <div>
+              <p className="text-white font-bold text-base">PDF Document</p>
+              <p className="text-zinc-400 text-xs mt-1">Inline PDF previews are not supported on mobile devices. Please open the file to view it.</p>
+            </div>
+            <div className="flex flex-col gap-2 w-full mt-2">
+              <a
+                href={resolvedUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="w-full px-4 py-2.5 bg-yellow-500 text-black text-xs font-bold rounded-xl hover:bg-yellow-400 transition-colors flex items-center justify-center gap-1.5"
+              >
+                <ExternalLink size={14} />
+                Open PDF
+              </a>
+              <button
+                onClick={triggerDownload}
+                className="w-full px-4 py-2.5 bg-zinc-800 text-white text-xs font-bold rounded-xl hover:bg-zinc-700 transition-colors flex items-center justify-center gap-1.5 border border-white/5"
+              >
+                <Download size={14} />
+                Download PDF
+              </button>
+            </div>
+          </div>
+        )}
+        {pdfError && !loadingPdf && !isMobile && (
           <div className="flex flex-col items-center gap-3 text-center p-8">
             <File className="w-12 h-12 text-zinc-500" />
             <p className="text-zinc-300 text-sm font-semibold">Could not load PDF preview</p>
@@ -224,7 +291,7 @@ export function FileViewer({
             </a>
           </div>
         )}
-        {pdfBlobUrl && !loadingPdf && (
+        {pdfBlobUrl && !loadingPdf && !isMobile && (
           <iframe
             src={pdfBlobUrl}
             className="w-full h-full border-0"
@@ -321,23 +388,16 @@ export function FileViewer({
         </div>
 
         <div className="flex gap-2 w-full sm:w-auto shrink-0">
-          <a 
-            href={resolvedUrl} 
-            download={fileName}
-            target="_blank" 
-            rel="noreferrer"
-            className="flex-1 sm:flex-none"
+                  <Button 
+            type="button"
+            variant="secondary" 
+            size="sm" 
+            onClick={triggerDownload}
+            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5"
           >
-            <Button 
-              type="button"
-              variant="secondary" 
-              size="sm" 
-              className="w-full flex items-center justify-center gap-1.5"
-            >
-              <Download size={14} />
-              Download
-            </Button>
-          </a>
+            <Download size={14} />
+            Download
+          </Button>
           <a 
             href={resolvedUrl} 
             target="_blank" 

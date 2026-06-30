@@ -135,6 +135,6 @@ router.post('/document', uploadLimiter, (req, res, next) => {
 }, uploadDocument);
 
 // View file route
-router.get('/view-file', viewFile);
+router.get('/view-file', unifiedAuth, viewFile);
 
 export default router;

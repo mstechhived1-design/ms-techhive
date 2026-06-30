@@ -23,6 +23,14 @@ export const protect = async (req, res, next) => {
     // Verify token
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
+    // Reject employee tokens from accessing user/admin routes
+    if (decoded.type === 'employee') {
+      return res.status(401).json({
+        success: false,
+        error: 'Not authorized: Invalid token type',
+      });
+    }
+
     let user;
     try {
       user = await User.findById(decoded.id);

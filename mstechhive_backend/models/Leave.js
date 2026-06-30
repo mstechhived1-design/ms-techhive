@@ -130,6 +130,9 @@ const leaveSchema = new mongoose.Schema({
   timestamps: true
 });
 
+leaveSchema.index({ employeeId: 1, status: 1 });
+leaveSchema.index({ startDate: -1, endDate: -1 });
+
 // Autogenerate unique leaveNumber prefix on save
 leaveSchema.pre('save', async function (next) {
   if (this.isNew && !this.leaveNumber) {

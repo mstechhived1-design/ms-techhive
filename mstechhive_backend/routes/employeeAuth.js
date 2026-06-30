@@ -10,14 +10,15 @@ import {
   getColleagues,
 } from '../controllers/employeeAuthController.js';
 import { protect } from '../middleware/employeeAuth.js';
+import { authLimiter } from '../middleware/rateLimiter.js';
 
 const router = express.Router();
 
 // Public routes
-router.post('/login', login);
-router.post('/forgot-password', forgotPassword);
-router.post('/verify-otp', verifyOTP);
-router.post('/reset-password', resetPassword);
+router.post('/login', authLimiter, login);
+router.post('/forgot-password', authLimiter, forgotPassword);
+router.post('/verify-otp', authLimiter, verifyOTP);
+router.post('/reset-password', authLimiter, resetPassword);
 
 // Protected routes
 router.use(protect);

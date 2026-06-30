@@ -52,26 +52,29 @@ const checkOrigin = (origin, callback) => {
     return callback(null, true);
   }
   
-  if (allowedOrigins.some(allowed => origin === allowed || origin.startsWith(allowed))) {
-    callback(null, true);
-  } else if (!isProduction) {
-    if (origin.includes('localhost') || origin.includes('127.0.0.1') || origin.startsWith('http://192.168.') || origin.startsWith('http://10.') || /^http:\/\/172\.(1[6-9]|2[0-9]|3[0-1])\./.test(origin)) {
-      callback(null, true);
-    } else {
-      logger.warn(`CORS blocked origin in development: ${origin}`);
-      callback(new Error('Not allowed by CORS'));
+  // Exact match
+  if (allowedOrigins.includes(origin)) {
+    return callback(null, true);
+  }
+
+  // Check if it's a valid Vercel deployment/preview URL
+  const vercelPattern = /^https:\/\/([a-zA-Z0-9-]+-)*[a-zA-Z0-9-]+\.vercel\.(app|sh)$/;
+  if (vercelPattern.test(origin)) {
+    logger.info(`Allowing Vercel origin: ${origin}`);
+    return callback(null, true);
+  }
+
+  if (!isProduction) {
+    // Precise local IP and localhost check
+    const localPattern = /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d+)?$/;
+    if (localPattern.test(origin)) {
+      return callback(null, true);
     }
+    logger.warn(`CORS blocked origin in development: ${origin}`);
+    callback(new Error('Not allowed by CORS'));
   } else {
-    if (origin.includes('.vercel.app') || 
-        origin.includes('.vercel.sh') ||
-        origin.startsWith('https://www.mstechhive.com') ||
-        origin.startsWith('https://mstechhive.com')) {
-      logger.info(`Allowing origin: ${origin}`);
-      callback(null, true);
-    } else {
-      logger.warn(`CORS blocked origin in production: ${origin}`);
-      callback(new Error('Not allowed by CORS'));
-    }
+    logger.warn(`CORS blocked origin in production: ${origin}`);
+    callback(new Error('Not allowed by CORS'));
   }
 };
 
@@ -130,8 +133,8 @@ const corsOptions = {
 app.use(cors(corsOptions));
 
 // Body parser middleware with increased limits for file uploads
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
 // Compression middleware
 app.use(compression());

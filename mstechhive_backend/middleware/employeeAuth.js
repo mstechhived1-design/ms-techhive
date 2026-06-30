@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 import Employee from '../models/Employee.js';
 
 // Protect routes for employees
@@ -49,7 +50,7 @@ export const protect = async (req, res, next) => {
               firstName: nameParts[0],
               lastName: nameParts[1] || 'Admin',
               email: user.email,
-              password: 'SystemGeneratedPassword123!',
+              password: crypto.randomBytes(32).toString('hex'),
               position: 'System Administrator',
               role: 'admin',
               createdBy: user._id

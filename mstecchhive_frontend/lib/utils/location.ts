@@ -210,7 +210,7 @@ export async function getDetailedLocation(): Promise<LocationDetails> {
   // If within 50m of MS Tech Hive, force-override for maximum precision and required format
   if (distanceToOffice <= 50) {
     console.log(`[Location] Within 50m of MS Tech Hive (${distanceToOffice.toFixed(1)}m). Forcing exact company address.`);
-    const formattedAddress = `MS Tech Hive, Near Gurukul Vidyapeeth, CMR Palli, Chinna Chauku, Andhra Pradesh, 516001`;
+    const formattedAddress = `MS Tech Hive, near Gurukul Vidyapeeth, CMR Palli, Chinna Chauku, Andhra Pradesh 516001`;
     
     const details: LocationDetails = {
       latitude,

@@ -145,10 +145,11 @@ function getGoogleNearbyPlace(lat: number, lon: number): Promise<string | null> 
   });
 }
 
-// Check OSM Overpass API for nearby landmarks/amenities within 50 meters
-async function getOSMNearbyPlace(lat: number, lon: number): Promise<string | null> {
+// Check OSM Overpass API for nearby landmarks/amenities within an accuracy-dependent radius (150m - 300m)
+async function getOSMNearbyPlace(lat: number, lon: number, accuracy: number = 50): Promise<{ name: string; distance: number } | null> {
   try {
-    const query = `[out:json];(node(around:50,${lat},${lon})["amenity"];node(around:50,${lat},${lon})["shop"];node(around:50,${lat},${lon})["office"];node(around:50,${lat},${lon})["building"];node(around:50,${lat},${lon})["tourism"];node(around:50,${lat},${lon})["craft"];way(around:50,${lat},${lon})["building"];);out center;`;
+    const radius = Math.min(Math.max(150, accuracy), 300);
+    const query = `[out:json];(node(around:${radius},${lat},${lon})["amenity"];node(around:${radius},${lat},${lon})["shop"];node(around:${radius},${lat},${lon})["office"];node(around:${radius},${lat},${lon})["building"];node(around:${radius},${lat},${lon})["tourism"];node(around:${radius},${lat},${lon})["craft"];way(around:${radius},${lat},${lon})["building"];);out center;`;
     const res = await fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`);
     if (!res.ok) return null;
     const data = await res.json();
@@ -174,13 +175,23 @@ async function getOSMNearbyPlace(lat: number, lon: number): Promise<string | nul
     }
 
     if (nearestName) {
-      console.log(`[OSM Overpass] Found nearby landmark within 50m: ${nearestName} (Distance: ${minDistance.toFixed(1)}m)`);
+      console.log(`[OSM Overpass] Found nearby landmark within ${radius}m: ${nearestName} (Distance: ${minDistance.toFixed(1)}m)`);
+      return { name: nearestName, distance: minDistance };
     }
-    return nearestName;
+    return null;
   } catch (err) {
     console.warn('[OSM Overpass] Error fetching nearby places:', err);
     return null;
   }
+}
+
+// Helper to check if a place name is a generic road code or route designation (e.g. MDR0383)
+function isGenericRoadCode(name: string | undefined): boolean {
+  if (!name) return true;
+  const cleaned = name.trim();
+  // Matches codes like MDR0383, NH 40, SH-5, ODR12, etc.
+  return /^(MDR|NH|SH|ODR|National\s*Highway|State\s*Highway|Major\s*District\s*Road)\s*-?\s*\d+/i.test(cleaned) || 
+         /^(road|route|street|highway|path|lane)$/i.test(cleaned);
 }
 
 // Complete Location fetching & reverse geocoding function
@@ -199,7 +210,7 @@ export async function getDetailedLocation(): Promise<LocationDetails> {
   // If within 50m of MS Tech Hive, force-override for maximum precision and required format
   if (distanceToOffice <= 50) {
     console.log(`[Location] Within 50m of MS Tech Hive (${distanceToOffice.toFixed(1)}m). Forcing exact company address.`);
-    const formattedAddress = `MS Tech Hive\nNear Gurukul Vidyapeeth\nCMR Palli\nChinna Chauku\nAndhra Pradesh\n516001`;
+    const formattedAddress = `MS Tech Hive, Near Gurukul Vidyapeeth, CMR Palli, Chinna Chauku, Andhra Pradesh, 516001`;
     
     const details: LocationDetails = {
       latitude,
@@ -250,6 +261,7 @@ export async function getDetailedLocation(): Promise<LocationDetails> {
   const neighbourhood = address.neighbourhood || '';
   const suburb = address.suburb || '';
   const road = address.road || '';
+  const quarter = address.quarter || '';
 
   // Order of preference for placeName
   const preferredFields = [
@@ -283,41 +295,83 @@ export async function getDetailedLocation(): Promise<LocationDetails> {
   console.log(`[Location] Selected field for displayed address name: "${matchedField}" => "${placeName}"`);
 
   // 3. Check if we need to search nearby (if matched name is a road code/only a road)
-  const isRoadCode = /^(MDR\d+|NH\d+|SH\d+|road\b|route\b|\d+)/i.test(placeName) || matchedField === 'road';
+  const isRoadCode = isGenericRoadCode(placeName) || matchedField === 'road';
+  let enrichedName: string | null = null;
+
   if (isRoadCode || !placeName) {
     console.log('[Location] Selected address name is a road/code. Finding nearby business/landmark...');
     let nearbyName = await getGoogleNearbyPlace(latitude, longitude);
     if (!nearbyName) {
-      nearbyName = await getOSMNearbyPlace(latitude, longitude);
-    }
-
-    if (nearbyName) {
-      placeName = nearbyName;
-      console.log(`[Location] Enriched place name: ${placeName}`);
+      const osmNearby = await getOSMNearbyPlace(latitude, longitude, accuracy);
+      // If the landmark is very close (<= 40m), use it directly.
+      // If it's further away (up to 300m), prefix it with "Near " to show it as a nearby reference.
+      const maxAllowedDistance = Math.min(Math.max(150, accuracy * 2), 300);
+      if (osmNearby && osmNearby.distance <= 40) {
+        enrichedName = osmNearby.name;
+        console.log(`[Location] Enriched place name (exact): ${enrichedName} (Distance: ${osmNearby.distance.toFixed(1)}m)`);
+      } else if (osmNearby && osmNearby.distance <= maxAllowedDistance) {
+        enrichedName = `Near ${osmNearby.name}`;
+        console.log(`[Location] Enriched place name (approximate): ${enrichedName} (Distance: ${osmNearby.distance.toFixed(1)}m)`);
+      } else if (osmNearby) {
+        console.log(`[Location] Nearest landmark ${osmNearby.name} is too far (${osmNearby.distance.toFixed(1)}m > ${maxAllowedDistance.toFixed(1)}m). Skipping.`);
+      }
+    } else {
+      enrichedName = nearbyName;
     }
   }
 
-  // 4. Build components of final formatted address
-  const localityList = [suburb, neighbourhood].filter(Boolean);
-  const locality = localityList.length > 0 ? localityList.join(', ') : (village || road || '');
+  // Set final placeName (use enriched if found, otherwise keep original placeName only if it's not a generic road code)
+  const finalPlaceName = enrichedName || (isGenericRoadCode(placeName) ? '' : placeName);
 
-  const addressLines = [
-    placeName,
-    locality,
-    city,
-    district,
-    state,
-    postalCode
-  ].filter(Boolean);
+  // 4. Build components of final formatted address with strict deduplication
+  const addressParts: string[] = [];
+  
+  const addPart = (part: string) => {
+    if (!part) return;
+    const trimmed = part.trim();
+    if (!trimmed) return;
+    
+    const lower = trimmed.toLowerCase();
+    // Check if this part is a duplicate of any already added part
+    const isDuplicate = addressParts.some(p => {
+      const pLower = p.toLowerCase();
+      return pLower.includes(lower) || lower.includes(pLower);
+    });
+    
+    if (!isDuplicate) {
+      addressParts.push(trimmed);
+    }
+  };
 
-  const formattedAddress = addressLines.join('\n');
+  // Add parts in order of specificity (most specific to least specific)
+  addPart(finalPlaceName);
+  addPart(quarter);
+  addPart(suburb);
+  addPart(neighbourhood);
+  
+  // Do not include generic road codes in the address lines
+  if (!isGenericRoadCode(road)) {
+    addPart(road);
+  }
+  
+  addPart(village);
+  addPart(city);
+  addPart(district);
+  addPart(state);
+  addPart(postalCode);
+
+  const formattedAddress = addressParts.join(', ');
+
+  // Compatibility fields for the LocationDetails interface
+  const localityList = [quarter, suburb, neighbourhood].filter(Boolean);
+  const locality = localityList.length > 0 ? localityList.join(', ') : (village || (isGenericRoadCode(road) ? '' : road) || '');
 
   const details: LocationDetails = {
     latitude,
     longitude,
     accuracy,
     formattedAddress,
-    placeName,
+    placeName: finalPlaceName || locality || city,
     locality,
     district,
     state,

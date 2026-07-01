@@ -48,6 +48,7 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
       lastName: employee?.lastName || '',
       email: employee?.email || '',
       phone: employee?.phone || '',
+      password: '',
       position: employee?.position || '',
       department: employee?.department || '',
       shift: employee?.shift?._id || employee?.shift || '',
@@ -489,6 +490,26 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
       newErrors.position = 'Position is required';
     }
 
+    if (formData.phone) {
+      const cleaned = formData.phone.replace(/[-()\s+]/g, '');
+      if (cleaned.length < 7 || cleaned.length > 15 || !/^\d+$/.test(cleaned)) {
+        newErrors.phone = 'Please enter a valid phone number (7-15 digits)';
+      }
+    }
+
+    if (formData.phoneNumber) {
+      const cleaned = formData.phoneNumber.replace(/[-()\s+]/g, '');
+      if (cleaned.length < 7 || cleaned.length > 15 || !/^\d+$/.test(cleaned)) {
+        newErrors.phoneNumber = 'Please enter a valid secondary phone number (7-15 digits)';
+      }
+    }
+
+    if (mode === 'create' && formData.password) {
+      if (formData.password.length < 6) {
+        newErrors.password = 'Password must be at least 6 characters';
+      }
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -648,7 +669,7 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
             </div>
 
             {/* Contact Information */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className={`grid grid-cols-1 ${mode === 'create' ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-6`}>
               <div>
                 <ValidatedField
                   as="input"
@@ -673,6 +694,21 @@ export function EmployeeForm({ employee, mode, onSuccess, onCancel }: EmployeeFo
                   error={errors.phone}
                 />
               </div>
+              {mode === 'create' && (
+                <div>
+                  <ValidatedField
+                    as="input"
+                    fieldName="password"
+                    label="Password"
+                    type="password"
+                    name="password"
+                    value={formData.password || ''}
+                    onChange={handleChange}
+                    error={errors.password}
+                    placeholder="Auto-generated if empty"
+                  />
+                </div>
+              )}
             </div>
 
             {/* Job Information */}

@@ -398,23 +398,9 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift }: 
                 statusText = details.leave.status === 'Approved' ? 'On Leave' : 'Leave Pending';
                 dotColor = "bg-indigo-500";
               } else if (details.attendance) {
-                const progress = details.workStatus?.workProgressPercent || 0;
-                const isPaid = progress >= 35;
-                const isCheckedInOnly = details.attendance.checkInTime && !details.attendance.checkOutTime;
-                
-                if (isCheckedInOnly) {
-                  cellClass = "bg-emerald-950/30 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-900/30";
-                  statusText = "Checked-in";
-                  dotColor = "bg-emerald-500";
-                } else if (isPaid) {
-                  cellClass = "bg-emerald-950/30 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-900/30";
-                  statusText = "Present";
-                  dotColor = "bg-emerald-500";
-                } else {
-                  cellClass = "bg-amber-950/30 border border-amber-500/30 text-amber-400 hover:bg-amber-900/30";
-                  statusText = "Unpaid (<35%)";
-                  dotColor = "bg-amber-500";
-                }
+                cellClass = "bg-emerald-950/30 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-900/30";
+                statusText = details.attendance.checkOutTime ? "Present" : "Checked-in";
+                dotColor = "bg-emerald-500";
               } else if (!details.isWeekend) {
                 // Past weekday, no attendance or leave -> Absent
                 cellClass = "bg-rose-950/20 border border-rose-500/20 text-rose-400 hover:bg-rose-900/20";
@@ -570,11 +556,7 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift }: 
             <div className="grid grid-cols-2 gap-2 text-[10px] text-zinc-400">
               <div className="flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-md bg-emerald-500/20 border border-emerald-500/30"></span>
-                <span>Present (&ge;35%) / Checked-in</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-md bg-amber-500/20 border border-amber-500/30"></span>
-                <span>Unpaid (&lt;35%)</span>
+                <span>Present / Checked-in</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-md bg-indigo-500/20 border border-indigo-500/30"></span>
@@ -594,6 +576,8 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift }: 
 
 export default function EmployeeDashboard() {
   usePermissions();
+  const todayObj = new Date();
+  const localTodayStr = `${todayObj.getFullYear()}-${String(todayObj.getMonth() + 1).padStart(2, '0')}-${String(todayObj.getDate()).padStart(2, '0')}`;
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -643,6 +627,7 @@ export default function EmployeeDashboard() {
   
   const [lat, setLat] = useState<number | null>(null);
   const [lon, setLon] = useState<number | null>(null);
+  const [address, setAddress] = useState<string>('');
   const [locationError, setLocationError] = useState<string>('');
 
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
@@ -806,12 +791,13 @@ export default function EmployeeDashboard() {
 
   useEffect(() => {
     if (activeTab === 'Leaves') {
-      getHighAccuracyPosition()
-        .then((position) => {
-          setLat(position.coords.latitude);
-          setLon(position.coords.longitude);
+      getDetailedLocation()
+        .then((details) => {
+          setLat(details.latitude);
+          setLon(details.longitude);
+          setAddress(details.formattedAddress);
           setLocationError('');
-          console.log(`[Dashboard/Leaves] GPS acquired: lat=${position.coords.latitude}, lon=${position.coords.longitude}, accuracy=${position.coords.accuracy}m`);
+          console.log(`[Dashboard/Leaves] Detailed location acquired:`, details);
         })
         .catch((error) => {
           console.warn('Error fetching location: ', error);
@@ -1048,6 +1034,34 @@ export default function EmployeeDashboard() {
       return;
     }
 
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const start = new Date(leaveStart);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(leaveEnd);
+    end.setHours(0, 0, 0, 0);
+
+    if (start < today) {
+      setMessage('Start date cannot be in the past.');
+      setIsError(true);
+      return;
+    }
+
+    if (end < start) {
+      setMessage('End date must be greater than or equal to start date.');
+      setIsError(true);
+      return;
+    }
+
+    if (emergencyContact) {
+      const cleanedPhone = emergencyContact.replace(/[-()\s+]/g, '');
+      if (cleanedPhone.length < 7 || cleanedPhone.length > 15 || !/^\d+$/.test(cleanedPhone)) {
+        setMessage('Please enter a valid emergency contact phone number (7-15 digits).');
+        setIsError(true);
+        return;
+      }
+    }
+
     setLoading(true);
     setMessage('');
     
@@ -1071,7 +1085,8 @@ export default function EmployeeDashboard() {
           leaveDuration,
           session: leaveSession,
           latitude: lat,
-          longitude: lon
+          longitude: lon,
+          requestedLocation: address
         })
       });
 
@@ -1652,7 +1667,7 @@ export default function EmployeeDashboard() {
                   </div>
                 ) : (
                   <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 p-3 rounded-lg text-xs font-semibold mb-4">
-                    🟢 Geolocation active. Coordinates verified.
+                    🟢 Geolocation active. {address ? `Address: ${address}` : 'Coordinates verified.'}
                   </div>
                 )}
 
@@ -1663,6 +1678,7 @@ export default function EmployeeDashboard() {
                       <input 
                         type="date" 
                         required 
+                        min={localTodayStr}
                         value={leaveStart} 
                         onChange={(e) => setLeaveStart(e.target.value)} 
                         className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-yellow-500" 
@@ -1673,6 +1689,7 @@ export default function EmployeeDashboard() {
                       <input 
                         type="date" 
                         required 
+                        min={localTodayStr}
                         value={leaveEnd} 
                         onChange={(e) => setLeaveEnd(e.target.value)} 
                         className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-yellow-500" 

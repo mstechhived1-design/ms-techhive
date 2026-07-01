@@ -7,10 +7,32 @@ import moment from 'moment';
 // @route   POST /api/leaves
 // @access  Private (Employee)
 export const applyLeave = asyncHandler(async (req, res, next) => {
-  const { startDate, endDate, type, reason, latitude, longitude, emergencyContact, workHandoverEmployee, leaveDuration, session } = req.body;
+  const { startDate, endDate, type, reason, latitude, longitude, emergencyContact, workHandoverEmployee, leaveDuration, session, requestedLocation: clientLocation } = req.body;
 
   if (!startDate || !endDate || !type || !reason) {
     return res.status(400).json({ success: false, error: 'Please provide all required fields' });
+  }
+
+  const reqStartDate = new Date(startDate);
+  const reqEndDate = new Date(endDate);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  reqStartDate.setHours(0, 0, 0, 0);
+  reqEndDate.setHours(0, 0, 0, 0);
+
+  if (reqStartDate < today) {
+    return res.status(400).json({ success: false, error: 'Start date cannot be in the past' });
+  }
+
+  if (reqEndDate < reqStartDate) {
+    return res.status(400).json({ success: false, error: 'End date must be greater than or equal to start date' });
+  }
+
+  if (emergencyContact) {
+    const cleaned = emergencyContact.replace(/[-()\s+]/g, '');
+    if (cleaned.length < 7 || cleaned.length > 15 || !/^\d+$/.test(cleaned)) {
+      return res.status(400).json({ success: false, error: 'Please enter a valid emergency contact phone number (7-15 digits)' });
+    }
   }
 
   // Find Employee Details
@@ -20,9 +42,6 @@ export const applyLeave = asyncHandler(async (req, res, next) => {
   }
 
   // Prevent overlapping leaves
-  const reqStartDate = new Date(startDate);
-  const reqEndDate = new Date(endDate);
-  
   const overlappingLeave = await Leave.findOne({
     employeeId: req.employee._id,
     status: { $in: ['Pending', 'Approved'] },
@@ -48,9 +67,9 @@ export const applyLeave = asyncHandler(async (req, res, next) => {
   let state = '';
   let country = '';
   let pincode = '';
-  let requestedLocation = 'Unknown Location';
+  let requestedLocation = clientLocation || 'Unknown Location';
 
-  if (latitude && longitude) {
+  if (latitude && longitude && !clientLocation) {
     try {
       const geoRes = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,

@@ -26,6 +26,12 @@ export function getSocketUrl(): string {
     return env.socketUrl;
   }
 
+  // Socket.IO is disabled in production/Vercel environments by default
+  // because Vercel serverless functions don't support persistent connections.
+  if (env.isProduction || env.isVercel) {
+    return '';
+  }
+
   // Get API URL from centralized config
   const apiUrl = env.apiUrl;
   

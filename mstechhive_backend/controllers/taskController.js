@@ -49,7 +49,7 @@ export const getTasks = asyncHandler(async (req, res, next) => {
 // @route   PUT /api/tasks/:id
 // @access  Private
 export const updateTaskStatus = asyncHandler(async (req, res, next) => {
-  const { status } = req.body;
+  const { status, title, description, dueDate, assignedTo } = req.body;
   const task = await Task.findById(req.params.id);
 
   if (!task) {
@@ -61,8 +61,18 @@ export const updateTaskStatus = asyncHandler(async (req, res, next) => {
     return res.status(403).json({ success: false, error: 'Not authorized to update this task' });
   }
 
-  task.status = status;
+  // Admin can update all fields; employees can only update status
+  if (req.employee.role === 'admin') {
+    if (title !== undefined) task.title = title;
+    if (description !== undefined) task.description = description;
+    if (dueDate !== undefined) task.dueDate = dueDate;
+    if (assignedTo !== undefined) task.assignedTo = assignedTo;
+  }
+
+  if (status !== undefined) task.status = status;
+
   await task.save();
+  await task.populate('assignedTo', 'firstName lastName email');
 
   // Notify the assigner that status changed
   if (req.io) {
@@ -71,6 +81,7 @@ export const updateTaskStatus = asyncHandler(async (req, res, next) => {
 
   res.status(200).json({ success: true, data: task });
 });
+
 
 // @desc    Delete task
 // @route   DELETE /api/tasks/:id

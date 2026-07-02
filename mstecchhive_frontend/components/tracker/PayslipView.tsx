@@ -33,13 +33,15 @@ export default function PayslipView({
   onClose, 
   employees,
   token,
-  backendUrl
+  backendUrl,
+  isEmployee = false
 }: { 
   employee?: any, 
   onClose?: () => void, 
   employees?: any[],
   token: string,
-  backendUrl: string
+  backendUrl: string,
+  isEmployee?: boolean
 }) {
   const [selectedId, setSelectedId] = useState(employee?._id || '');
   
@@ -63,6 +65,7 @@ export default function PayslipView({
   const [monthlyBonus, setMonthlyBonus] = useState(0);
   const [loading, setLoading] = useState(false);
   const [calculating, setCalculating] = useState(false);
+  const [holidayCount, setHolidayCount] = useState(0);
   
   const [companySettings, setCompanySettings] = useState({
     companyName: 'MS TECH HIVE',
@@ -100,6 +103,12 @@ export default function PayslipView({
         const data = await res.json();
         if (data.success && data.data) {
           const d = data.data;
+
+          if (d.salaryCycleStartDate && d.salaryCycleEndDate) {
+            setFromDate(d.salaryCycleStartDate);
+            setToDate(d.salaryCycleEndDate);
+          }
+
           // Build full address from all parts
           const addrParts = [d.doorNumber, d.landmark, d.street, d.city, d.state, d.pincode].filter(Boolean);
           const addr = addrParts.join(', ');
@@ -243,6 +252,19 @@ export default function PayslipView({
         setMonthlyBonus(thisEmpSalary.salaryStructure.monthlyBonus || 0);
       }
 
+      // Fetch Holidays
+      const holidayRes = await fetch(`${backendUrl}/api/holidays`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const holidayData = await holidayRes.json();
+      if (holidayData.success) {
+        const hCount = holidayData.data.filter((h: any) => {
+          const hDate = new Date(h.date);
+          return hDate >= start && hDate <= end;
+        }).length;
+        setHolidayCount(hCount);
+      }
+
     } catch (err) {
       console.error('Calculation failed:', err);
     } finally {
@@ -255,7 +277,7 @@ export default function PayslipView({
     const monthlyEntitlement = selectedEmployee?.paidLeaves || 1;
     const effectivePaidLeaves = Math.min(paidLeaves, monthlyEntitlement);
     
-    const paidHolidays = selectedEmployee?.paidHolidays || 0;
+    const paidHolidays = holidayCount;
     const earnedDays = presentDays + effectivePaidLeaves + paidHolidays;
     
     // Scale Monthly CTC by working/earned days to get Earned CTC
@@ -323,7 +345,7 @@ export default function PayslipView({
       totalCtc,
       absentDays
     };
-  }, [basicSalary, monthlyBonus, totalWorkingDays, presentDays, paidLeaves, weekOffs, selectedEmployee]);
+  }, [basicSalary, monthlyBonus, totalWorkingDays, presentDays, paidLeaves, weekOffs, selectedEmployee, holidayCount]);
 
   const getMonthYearShort = () => {
     const d = new Date(fromDate);
@@ -648,8 +670,9 @@ export default function PayslipView({
                   <input 
                     type="date" 
                     value={fromDate}
+                    disabled={isEmployee}
                     onChange={(e) => setFromDate(e.target.value)}
-                    className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white focus:ring-2 focus:ring-yellow-400/50 outline-none"
+                    className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white focus:ring-2 focus:ring-yellow-400/50 outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                   />
                 </div>
                 <div>
@@ -657,8 +680,9 @@ export default function PayslipView({
                   <input 
                     type="date" 
                     value={toDate}
+                    disabled={isEmployee}
                     onChange={(e) => setToDate(e.target.value)}
-                    className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white focus:ring-2 focus:ring-yellow-400/50 outline-none"
+                    className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white focus:ring-2 focus:ring-yellow-400/50 outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                   />
                 </div>
               </div>

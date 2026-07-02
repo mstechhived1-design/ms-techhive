@@ -8,6 +8,8 @@ interface AdminAttendanceViewProps {
 
 export default function AdminAttendanceView({ token, backendUrl }: AdminAttendanceViewProps) {
   const [attendance, setAttendance] = useState<any[]>([]);
+  const [employeeSalaries, setEmployeeSalaries] = useState<Record<string, number>>({});
+  const [companyPeriod, setCompanyPeriod] = useState({ start: '', end: '' });
   const [loading, setLoading] = useState(false);
   
   // Filters
@@ -29,6 +31,31 @@ export default function AdminAttendanceView({ token, backendUrl }: AdminAttendan
       const data = await res.json();
       if (data.success) {
         setAttendance(data.data);
+      }
+      
+      try {
+        const compRes = await fetch(`${backendUrl}/api/settings/company-details`, { headers: { 'Authorization': `Bearer ${token}` } });
+        const compData = await compRes.json();
+        if (compData.success && compData.data) {
+          if (compData.data.salaryCycleStartDate && compData.data.salaryCycleEndDate) {
+            setCompanyPeriod({ start: compData.data.salaryCycleStartDate, end: compData.data.salaryCycleEndDate });
+          }
+        }
+      } catch (err) {
+        console.error('Error fetching company details', err);
+      }
+      
+      // Fetch salaries
+      const salRes = await fetch(`${backendUrl}/api/salary/all`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const salData = await salRes.json();
+      if (salData.success && salData.employees) {
+        const salMap: Record<string, number> = {};
+        salData.employees.forEach((emp: any) => {
+          salMap[emp._id] = (emp.salaryStructure?.baseSalary || 0) + (emp.salaryStructure?.allowances || 0);
+        });
+        setEmployeeSalaries(salMap);
       }
     } catch (err) {
       console.error('Error fetching attendance', err);
@@ -82,6 +109,51 @@ export default function AdminAttendanceView({ token, backendUrl }: AdminAttendan
     a.download = `Attendance_Report_${new Date().toLocaleDateString()}.xlsx`;
     a.click();
     window.URL.revokeObjectURL(url);
+  };
+
+  const calculateAccruedSalary = (empId: string, dateStr: string) => {
+    const base = employeeSalaries[empId];
+    if (!base) return '-';
+    
+    const recordDate = new Date(dateStr);
+    let start = new Date(recordDate.getFullYear(), recordDate.getMonth(), 1);
+    let end = new Date(recordDate.getFullYear(), recordDate.getMonth() + 1, 0);
+
+    if (startDate && endDate) {
+      start = new Date(startDate);
+      end = new Date(endDate);
+    } else if (companyPeriod.start && companyPeriod.end) {
+      start = new Date(companyPeriod.start);
+      end = new Date(companyPeriod.end);
+    }
+
+    let weekOffCount = 0;
+    const monthSaturdayCount: Record<string, number> = {}; 
+    const tempDate = new Date(start);
+    while (tempDate <= end) {
+      const day = tempDate.getDay();
+      const monthKey = `${tempDate.getFullYear()}-${tempDate.getMonth()}`;
+      if (day === 0) { 
+        weekOffCount++; 
+      } else if (day === 6) { 
+        if (!monthSaturdayCount[monthKey]) monthSaturdayCount[monthKey] = 0;
+        monthSaturdayCount[monthKey]++;
+        if (monthSaturdayCount[monthKey] === 2) { weekOffCount++; }
+      }
+      tempDate.setDate(tempDate.getDate() + 1);
+    }
+    
+    const periodDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)) + 1;
+    const workingDays = Math.max(1, periodDays - weekOffCount);
+
+    const presentCount = attendance.filter(a => {
+      if (a.employeeId?._id !== empId && a.employeeId !== empId) return false;
+      const d = new Date(a.date);
+      return d >= start && d <= recordDate;
+    }).length;
+    
+    const accrued = Math.round((base / workingDays) * presentCount);
+    return `₹${accrued.toLocaleString('en-IN')}`;
   };
 
   const filteredAttendance = attendance.filter(record => {
@@ -147,6 +219,7 @@ export default function AdminAttendanceView({ token, backendUrl }: AdminAttendan
               <th className="px-4 py-3 font-medium">Status</th>
               <th className="px-4 py-3 font-medium">Mode</th>
               <th className="px-4 py-3 font-medium">Location</th>
+              <th className="px-4 py-3 font-medium text-emerald-500 bg-emerald-500/10">Accrued Salary</th>
             </tr>
           </thead>
           <tbody>
@@ -195,6 +268,9 @@ export default function AdminAttendanceView({ token, backendUrl }: AdminAttendan
                     <div className="overflow-x-auto whitespace-nowrap scrollbar-thin scrollbar-thumb-zinc-700 pb-1" title={record.location?.address || (record.location?.latitude ? `${record.location.latitude}, ${record.location.longitude}` : 'Not Available')}>
                       {record.location?.address ? record.location.address : (record.location?.latitude ? `${record.location.latitude}, ${record.location.longitude}` : 'Not Available')}
                     </div>
+                  </td>
+                  <td className="px-4 py-3 font-bold text-emerald-400 bg-emerald-500/5">
+                    {record.employeeId ? calculateAccruedSalary(record.employeeId._id, record.date) : '-'}
                   </td>
                 </tr>
               ))

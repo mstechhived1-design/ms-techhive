@@ -242,9 +242,12 @@ interface AttendanceCalendarProps {
   leaves: any[];
   workStatuses: any[];
   userShift?: any;
+  holidays?: any[];
+  companyDetails?: any;
+  baseSalary?: number;
 }
 
-function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift }: AttendanceCalendarProps) {
+function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift, holidays = [], companyDetails, baseSalary = 0 }: AttendanceCalendarProps) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDay, setSelectedDay] = useState<any | null>(null);
 
@@ -318,6 +321,14 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift }: 
     const isSaturday = date.getDay() === 6;
     const isWeekend = isSunday || isSaturday;
 
+    // Find holiday
+    const holiday = holidays.find(h => {
+      const hDate = new Date(h.date);
+      return hDate.getFullYear() === date.getFullYear() &&
+             hDate.getMonth() === date.getMonth() &&
+             hDate.getDate() === date.getDate();
+    });
+
     return {
       date,
       dateStr: localDateStr,
@@ -325,7 +336,79 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift }: 
       leave,
       workStatus: ws,
       isWeekend,
+      holiday,
     };
+  };
+
+  // Helper: convert any date to a local YYYY-MM-DD string (timezone-safe)
+  const toLocalDateStr = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  // Calculate accrued salary up to a given date
+  const calcAccruedSalary = (upToDate: Date): string => {
+    if (!baseSalary) return '-';
+
+    let start: Date;
+    let end: Date;
+    if (companyDetails?.salaryCycleStartDate && companyDetails?.salaryCycleEndDate) {
+      start = new Date(companyDetails.salaryCycleStartDate);
+      end = new Date(companyDetails.salaryCycleEndDate);
+      // normalize to local midnight
+      start = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+      end = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+    } else {
+      start = new Date(upToDate.getFullYear(), upToDate.getMonth(), 1);
+      end = new Date(upToDate.getFullYear(), upToDate.getMonth() + 1, 0);
+    }
+
+    const startStr = toLocalDateStr(start);
+    const endStr = toLocalDateStr(end);
+    const upToStr = toLocalDateStr(upToDate);
+
+    // Calculate total working days in cycle (exclude Sundays and 2nd Saturdays)
+    let weekOffCount = 0;
+    const monthSatCount: Record<string, number> = {};
+    const tmp = new Date(start);
+    while (toLocalDateStr(tmp) <= endStr) {
+      const day = tmp.getDay();
+      const mk = `${tmp.getFullYear()}-${tmp.getMonth()}`;
+      if (day === 0) {
+        weekOffCount++;
+      } else if (day === 6) {
+        monthSatCount[mk] = (monthSatCount[mk] || 0) + 1;
+        if (monthSatCount[mk] === 2) weekOffCount++;
+      }
+      tmp.setDate(tmp.getDate() + 1);
+    }
+    const periodDays = Math.round((end.getTime() - start.getTime()) / (1000 * 3600 * 24)) + 1;
+    const workingDays = Math.max(1, periodDays - weekOffCount);
+
+    // Count present attendance days from cycle start up to selected day (timezone-safe string compare)
+    const presentCount = allAttendance.filter(a => {
+      const aDate = new Date(a.date);
+      const aStr = toLocalDateStr(aDate);
+      return aStr >= startStr && aStr <= upToStr;
+    }).length;
+
+    // Count approved paid leaves within cycle up to selected day
+    // (cancelled/rejected leaves do NOT count — those are treated as absent/working days)
+    const paidLeaveCount = leaves.filter(l => {
+      if (l.status !== 'Approved') return false;
+      const lStart = new Date(l.startDate);
+      const lEnd = new Date(l.endDate);
+      const lStartStr = toLocalDateStr(lStart);
+      const lEndStr = toLocalDateStr(lEnd);
+      // At least part of the leave falls within [cycleStart, upToDate]
+      return lStartStr <= upToStr && lEndStr >= startStr;
+    }).length; // counts 1 per approved leave record (1 per leave request)
+
+    const earnedDays = presentCount + paidLeaveCount;
+    const accrued = Math.round((baseSalary / workingDays) * earnedDays);
+    const perDay = Math.round(baseSalary / workingDays);
+    const breakdown = paidLeaveCount > 0
+      ? `${presentCount} present + ${paidLeaveCount} paid leave`
+      : `${presentCount} days`;
+    return `\u20b9${accrued.toLocaleString('en-IN')} (${breakdown} \u00d7 \u20b9${perDay.toLocaleString('en-IN')}/day)`;
   };
 
   return (
@@ -381,6 +464,7 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift }: 
               const details = getDayDetails(cell);
               const isToday = cell.toDateString() === new Date().toDateString();
               const isFuture = cell > new Date();
+              const isSelected = selectedDay && selectedDay.date.toDateString() === cell.toDateString();
 
               // Determine styling
               let cellClass = "bg-zinc-900/40 border border-zinc-800/60 text-zinc-400";
@@ -389,18 +473,23 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift }: 
 
               if (isFuture) {
                 cellClass = "bg-zinc-900/10 border border-zinc-900/20 text-zinc-700 cursor-not-allowed";
+              } else if (details.holiday) {
+                // Festival/holiday declared by admin
+                cellClass = "bg-amber-950/30 border border-amber-500/40 text-amber-400 hover:bg-amber-900/30";
+                statusText = details.holiday.name;
+                dotColor = "bg-amber-500";
+              } else if (details.attendance) {
+                cellClass = "bg-emerald-950/30 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-900/30";
+                statusText = details.attendance.checkOutTime ? "Present" : "Checked-in";
+                dotColor = details.leave ? "bg-emerald-400 animate-pulse" : "bg-emerald-500";
               } else if (details.leave) {
-                // Leaf recorded
+                // Leave recorded (and no attendance)
                 const isApproved = details.leave.status === 'Approved';
                 cellClass = isApproved 
                   ? "bg-indigo-950/30 border border-indigo-500/30 text-indigo-400 hover:bg-indigo-900/30"
                   : "bg-indigo-950/10 border border-indigo-500/20 border-dashed text-indigo-400/80 hover:bg-indigo-900/20";
                 statusText = details.leave.status === 'Approved' ? 'On Leave' : 'Leave Pending';
                 dotColor = "bg-indigo-500";
-              } else if (details.attendance) {
-                cellClass = "bg-emerald-950/30 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-900/30";
-                statusText = details.attendance.checkOutTime ? "Present" : "Checked-in";
-                dotColor = "bg-emerald-500";
               } else if (!details.isWeekend) {
                 // Past weekday, no attendance or leave -> Absent
                 cellClass = "bg-rose-950/20 border border-rose-500/20 text-rose-400 hover:bg-rose-900/20";
@@ -418,7 +507,7 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift }: 
                   disabled={isFuture}
                   type="button"
                   onClick={() => setSelectedDay(details)}
-                  className={`relative aspect-square rounded-xl flex flex-col items-center justify-center transition-all ${cellClass} ${isToday ? 'ring-2 ring-yellow-500' : ''}`}
+                  className={`relative aspect-square rounded-xl flex flex-col items-center justify-center transition-all ${cellClass} ${isSelected ? 'ring-2 ring-yellow-500 shadow-[0_0_15px_rgba(234,179,8,0.3)]' : isToday ? 'ring-1 ring-zinc-500' : ''}`}
                 >
                   <span className="text-sm font-bold">{cell.getDate()}</span>
                   {dotColor && (
@@ -443,10 +532,10 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift }: 
                 )}
               </div>
 
-              {selectedDay.leave ? (
-                <div className="space-y-3">
+              {selectedDay.leave && (
+                <div className="space-y-3 mb-4">
                   <div className="flex justify-between items-center">
-                    <span className="text-xs text-zinc-500">Status</span>
+                    <span className="text-xs text-zinc-500">Leave Status</span>
                     <span className={`text-xs px-2 py-0.5 rounded-md font-semibold ${selectedDay.leave.status === 'Approved' ? 'bg-indigo-500/20 text-indigo-400' : 'bg-yellow-500/20 text-yellow-400'}`}>
                       {selectedDay.leave.status}
                     </span>
@@ -462,7 +551,9 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift }: 
                     </p>
                   </div>
                 </div>
-              ) : selectedDay.attendance ? (
+              )}
+
+              {selectedDay.attendance ? (
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
                     <span className="text-xs text-zinc-500">Attendance</span>
@@ -520,6 +611,14 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift }: 
                     </div>
                   )}
 
+                  {/* Accrued Salary */}
+                  {baseSalary > 0 && (
+                    <div className="flex justify-between items-center border-t border-zinc-800/60 pt-3">
+                      <span className="text-xs text-zinc-500">Salary Accrued (Up to This Day)</span>
+                      <span className="text-xs font-bold text-emerald-400">{calcAccruedSalary(new Date(selectedDay.date))}</span>
+                    </div>
+                  )}
+
                   {selectedDay.workStatus?.eveningReport && (
                     <div>
                       <span className="text-xs text-zinc-500 block mb-1">Evening Report</span>
@@ -529,19 +628,25 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift }: 
                     </div>
                   )}
                 </div>
-              ) : !selectedDay.isWeekend ? (
+              ) : !selectedDay.leave && !selectedDay.isWeekend && !selectedDay.holiday ? (
                 <div className="text-center py-6">
                   <span className="text-2xl block mb-2">⚠️</span>
                   <h4 className="font-bold text-rose-400">Absent</h4>
                   <p className="text-xs text-zinc-500 mt-1">No check-in or leave recorded for this working day.</p>
                 </div>
-              ) : (
+              ) : !selectedDay.leave && !selectedDay.attendance && selectedDay.holiday ? (
+                <div className="text-center py-6">
+                  <span className="text-2xl block mb-2">🎉</span>
+                  <h4 className="font-bold text-amber-400">{selectedDay.holiday.name}</h4>
+                  <p className="text-xs text-zinc-500 mt-1">Company declared festival holiday.</p>
+                </div>
+              ) : !selectedDay.leave && selectedDay.isWeekend ? (
                 <div className="text-center py-6">
                   <span className="text-2xl block mb-2">🏡</span>
                   <h4 className="font-bold text-zinc-400">Weekend</h4>
                   <p className="text-xs text-zinc-500 mt-1">Regular weekly off-day.</p>
                 </div>
-              )}
+              ) : null}
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center text-center py-12 text-zinc-500 my-auto">
@@ -561,6 +666,10 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift }: 
               <div className="flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-md bg-indigo-500/20 border border-indigo-500/30"></span>
                 <span>Leave</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-md bg-amber-500/20 border border-amber-500/40"></span>
+                <span>Holiday</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-md bg-rose-500/20 border border-rose-500/30"></span>
@@ -1589,7 +1698,15 @@ export default function EmployeeDashboard() {
 
             <div id="attendance-calendar-anchor" className="pt-2">
               {/* Attendance Calendar */}
-              <AttendanceCalendar allAttendance={allAttendance} leaves={leaves} workStatuses={workStatuses} userShift={user?.shift} />
+              <AttendanceCalendar 
+                allAttendance={allAttendance} 
+                leaves={leaves} 
+                workStatuses={workStatuses} 
+                userShift={user?.shift}
+                holidays={holidays}
+                companyDetails={companyDetails}
+                baseSalary={(user?.salaryStructure?.baseSalary || 0) + (user?.salaryStructure?.allowances || 0)}
+              />
             </div>
           </div>
         )}

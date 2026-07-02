@@ -265,6 +265,7 @@ export default function SalaryView({ token, backendUrl }: { token: string, backe
             employee={employeeDetails}
             token={token}
             backendUrl={backendUrl}
+            isEmployee={true}
           />
         </div>
       )}

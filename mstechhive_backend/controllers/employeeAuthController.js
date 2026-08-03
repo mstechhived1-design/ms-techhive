@@ -25,7 +25,9 @@ export const login = asyncHandler(async (req, res, next) => {
       
       if (!employee) {
         const nameParts = adminUser.name.split(' ');
+        const autoEmpId = await Employee.getNextEmpId();
         employee = new Employee({
+          empId: autoEmpId,
           firstName: nameParts[0],
           lastName: nameParts[1] || 'Admin',
           email: adminUser.email,

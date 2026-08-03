@@ -1,37 +1,24 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 'use client';
 
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import Image from 'next/image';
 import { io, Socket } from 'socket.io-client';
 import { getApiUrl } from '@/lib/config/env';
 import WorkStatusView from '@/components/tracker/WorkStatusView';
 import SalaryView from '@/components/tracker/SalaryView';
-import OvertimeView from '@/components/tracker/OvertimeView';
 import { LogoutConfirmModal } from '@/components/ui/LogoutConfirmModal';
 import { EmployeeProfileView } from '@/components/employee/EmployeeProfileView';
 import { NotificationPanel, NotificationBell } from '@/components/ui/NotificationPanel';
-import { NotificationProvider, useNotifications } from '@/contexts/NotificationContext';
+import { NotificationProvider } from '@/contexts/NotificationContext';
 import { usePermissions } from '@/hooks/usePermissions';
-import { getDetailedLocation, getHighAccuracyPosition } from '@/lib/utils/location';
+import { getDetailedLocation } from '@/lib/utils/location';
 
 import CustomToast from '@/components/ui/CustomToast';
-import { Paperclip, Send, Loader2, ArrowLeft, SmilePlus, MoreVertical, Pencil, Trash2, Copy, Download, Check, CheckCheck, X, FileText, FileSpreadsheet, Image as ImageIcon, File, Clock, MapPin } from 'lucide-react';
+import { Clock, MapPin, X } from 'lucide-react';
 
-// ─── Chat Helpers ─────────────────────────────────────────────────────────────
-const CHAT_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '👏'];
-const MAX_MSG_CHARS = 2000;
-const MODIFY_WINDOW = 15 * 60 * 1000;
-function chatFormatTime(d: string) { return new Date(d).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }); }
-function chatIsImage(url: string) { return /\.(jpeg|jpg|gif|png|webp)$/i.test(url); }
-function chatGetFileName(url: string) { try { return decodeURIComponent(url.split('/').pop()?.split('?')[0] || 'file'); } catch { return 'file'; } }
-function chatFileIcon(url: string) {
-  if (chatIsImage(url)) return <ImageIcon className="w-4 h-4" />;
-  if (/\.pdf$/i.test(url)) return <FileText className="w-4 h-4 text-red-400" />;
-  if (/\.(xls|xlsx|csv)$/i.test(url)) return <FileSpreadsheet className="w-4 h-4 text-green-400" />;
-  return <File className="w-4 h-4 text-zinc-400" />;
-}
-function chatCanModify(createdAt: string) { return Date.now() - new Date(createdAt).getTime() < MODIFY_WINDOW; }
+// ─── Removed Chat Helpers ─────────────────────────────────────────────────────────────
 
 function getCurrentCycleRange(details: any) {
   const now = new Date();
@@ -351,8 +338,27 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift, ho
     let start: Date;
     let end: Date;
     if (companyDetails?.salaryCycleStartDate && companyDetails?.salaryCycleEndDate) {
-      start = new Date(companyDetails.salaryCycleStartDate);
-      end = new Date(companyDetails.salaryCycleEndDate);
+      const sDate = new Date(companyDetails.salaryCycleStartDate);
+      const eDate = new Date(companyDetails.salaryCycleEndDate);
+      const startDay = sDate.getDate();
+      const endDay = eDate.getDate();
+      
+      const year = upToDate.getFullYear();
+      const month = upToDate.getMonth();
+      
+      const startA = new Date(year, month - 1, startDay, 0, 0, 0, 0);
+      const endA = new Date(year, month, endDay, 23, 59, 59, 999);
+      
+      const startB = new Date(year, month, startDay, 0, 0, 0, 0);
+      const endB = new Date(year, month + 1, endDay, 23, 59, 59, 999);
+      
+      if (upToDate >= startA && upToDate <= endA) {
+        start = startA;
+        end = endA;
+      } else {
+        start = startB;
+        end = endB;
+      }
       // normalize to local midnight
       start = new Date(start.getFullYear(), start.getMonth(), start.getDate());
       end = new Date(end.getFullYear(), end.getMonth(), end.getDate());
@@ -468,7 +474,6 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift, ho
 
               // Determine styling
               let cellClass = "bg-zinc-900/40 border border-zinc-800/60 text-zinc-400";
-              let statusText = "";
               let dotColor = "";
 
               if (isFuture) {
@@ -476,11 +481,9 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift, ho
               } else if (details.holiday) {
                 // Festival/holiday declared by admin
                 cellClass = "bg-amber-950/30 border border-amber-500/40 text-amber-400 hover:bg-amber-900/30";
-                statusText = details.holiday.name;
                 dotColor = "bg-amber-500";
               } else if (details.attendance) {
                 cellClass = "bg-emerald-950/30 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-900/30";
-                statusText = details.attendance.checkOutTime ? "Present" : "Checked-in";
                 dotColor = details.leave ? "bg-emerald-400 animate-pulse" : "bg-emerald-500";
               } else if (details.leave) {
                 // Leave recorded (and no attendance)
@@ -488,17 +491,14 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift, ho
                 cellClass = isApproved 
                   ? "bg-indigo-950/30 border border-indigo-500/30 text-indigo-400 hover:bg-indigo-900/30"
                   : "bg-indigo-950/10 border border-indigo-500/20 border-dashed text-indigo-400/80 hover:bg-indigo-900/20";
-                statusText = details.leave.status === 'Approved' ? 'On Leave' : 'Leave Pending';
                 dotColor = "bg-indigo-500";
               } else if (!details.isWeekend) {
                 // Past weekday, no attendance or leave -> Absent
                 cellClass = "bg-rose-950/20 border border-rose-500/20 text-rose-400 hover:bg-rose-900/20";
-                statusText = "Absent";
                 dotColor = "bg-rose-500";
               } else {
                 // Weekend
                 cellClass = "bg-zinc-900/30 border border-zinc-800/40 text-zinc-500 hover:bg-zinc-800/30";
-                statusText = "Weekend";
               }
 
               return (
@@ -547,7 +547,7 @@ function AttendanceCalendar({ allAttendance, leaves, workStatuses, userShift, ho
                   <div>
                     <span className="text-xs text-zinc-500 block mb-1">Reason</span>
                     <p className="text-xs text-zinc-300 italic bg-zinc-950/50 p-2 rounded-md border border-zinc-800">
-                      "{selectedDay.leave.reason}"
+                      &quot;{selectedDay.leave.reason}&quot;
                     </p>
                   </div>
                 </div>
@@ -748,24 +748,6 @@ export default function EmployeeDashboard() {
   const [tasks, setTasks] = useState<any[]>([]);
   const [taskFilterDate, setTaskFilterDate] = useState('');
   const [taskPage, setTaskPage] = useState(1);
-  const [colleagues, setColleagues] = useState<any[]>([]);
-  const [activeChat, setActiveChat] = useState<any>(null);
-  const [messages, setMessages] = useState<any[]>([]);
-  const [newMessage, setNewMessage] = useState('');
-  const [chatFiles, setChatFiles] = useState<File[]>([]);
-  const [chatSending, setChatSending] = useState(false);
-  // Chat advanced state
-  const [chatEditingMsg, setChatEditingMsg] = useState<any>(null);
-  const [chatEditContent, setChatEditContent] = useState('');
-  const [chatDeleteTarget, setChatDeleteTarget] = useState<any>(null);
-  const [chatSelectMode, setChatSelectMode] = useState(false);
-  const [chatSelectedIds, setChatSelectedIds] = useState<Set<string>>(new Set());
-  const [chatReactionTarget, setChatReactionTarget] = useState<string | null>(null);
-  const [chatContextMenu, setChatContextMenu] = useState<{ msgId: string; x: number; y: number } | null>(null);
-  const chatEndRef = useRef<HTMLDivElement>(null);
-  const chatFileInputRef = useRef<HTMLInputElement>(null);
-  const chatTextareaRef = useRef<HTMLTextAreaElement>(null);
-  const chatScrollToBottom = useCallback(() => { setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 80); }, []);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -834,7 +816,6 @@ export default function EmployeeDashboard() {
 
     fetchHistory(token);
     fetchTasks(token);
-    fetchColleagues(token);
     fetchLeaves(token);
     fetchWorkStatuses(token);
     fetchCompanyDetails(token);
@@ -863,23 +844,6 @@ export default function EmployeeDashboard() {
       newSocket.on('connect', () => {
         newSocket!.emit('employee:join', parsedUser._id);
       });
-
-      newSocket.on('newMessage', (msg: any) => {
-        setMessages(prev => { if (prev.find((m: any) => m._id === msg._id)) return prev; return [...prev, msg]; });
-        setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 80);
-
-        if ('Notification' in window && Notification.permission === 'granted') {
-          if (document.hidden || msg.senderId !== parsedUser._id) {
-            new Notification(`New message from ${msg.senderName || 'Colleague'}`, {
-              body: msg.content || 'Sent an attachment',
-              icon: '/logo/tortoise.svg'
-            });
-          }
-        }
-      });
-      newSocket.on('messageEdited', (updated: any) => { setMessages(prev => prev.map((m: any) => m._id === updated._id ? updated : m)); });
-      newSocket.on('messageDeleted', ({ id, isDeleted }: any) => { setMessages(prev => prev.map((m: any) => m._id === id ? { ...m, isDeleted, content: '', fileUrls: [] } : m)); });
-      newSocket.on('messageReacted', (updated: any) => { setMessages(prev => prev.map((m: any) => m._id === updated._id ? updated : m)); });
 
       newSocket.on('newTask', () => {
         fetchTasks(token);
@@ -991,22 +955,7 @@ export default function EmployeeDashboard() {
     }
   };
 
-  const fetchColleagues = async (token: string) => {
-    try {
-      const backendUrl = getApiUrl().replace(/\/api$/, '');
-      const res = await fetch(`${backendUrl}/api/employee-auth/colleagues`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      const data = await res.json();
-      if (data.success) {
-        setColleagues(data.data);
-      }
-    } catch (err) {
-      console.error('Error fetching colleagues:', err);
-    }
-  };
+
 
   const startCamera = async () => {
     try {
@@ -1017,10 +966,6 @@ export default function EmployeeDashboard() {
     } catch (err) {
       console.error('Error accessing camera:', err);
     }
-  };
-
-  const getPosition = (): Promise<GeolocationPosition> => {
-    return getHighAccuracyPosition();
   };
 
   const handleCheckIn = async () => {
@@ -1085,8 +1030,8 @@ export default function EmployeeDashboard() {
         setMessage(data.error || 'Check-in failed');
         setIsError(true);
       }
-    } catch (err: any) {
-      setMessage(err.message || 'An error occurred during check-in');
+    } catch (error: any) {
+      setMessage(error.message || 'An error occurred during check-in');
       setIsError(true);
     } finally {
       setLoading(false);
@@ -1122,7 +1067,7 @@ export default function EmployeeDashboard() {
         setMessage(data.error || 'Check-out failed');
         setIsError(true);
       }
-    } catch (err: any) {
+    } catch {
       setMessage('An error occurred during check-out');
       setIsError(true);
     } finally {
@@ -1215,7 +1160,7 @@ export default function EmployeeDashboard() {
         setMessage(data.error || 'Failed to apply leave');
         setIsError(true);
       }
-    } catch (err: any) {
+    } catch {
       setMessage('An error occurred while applying for leave');
       setIsError(true);
     } finally {
@@ -1249,22 +1194,6 @@ export default function EmployeeDashboard() {
       if (res.ok) fetchTasks(token || '');
     } catch (err) {
       console.error('Failed to update task', err);
-    }
-  };
-
-  const loadChat = async (emp: any) => {
-    setActiveChat(emp);
-    const token = localStorage.getItem('tracker_token');
-    const backendUrl = getApiUrl().replace(/\/api$/, '');
-    try {
-      const res = await fetch(`${backendUrl}/api/messages/${emp._id}`, { headers: { 'Authorization': `Bearer ${token}` } });
-      const data = await res.json();
-      if (data.success) {
-        setMessages(data.data);
-        setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
-      }
-    } catch (err) {
-      console.error('Failed to fetch messages', err);
     }
   };
 
@@ -2004,9 +1933,12 @@ export default function EmployeeDashboard() {
                     <div className="space-y-4">
                       {/* Employee Info Header */}
                       <div className="flex items-center gap-3.5 bg-zinc-900/50 p-3 rounded-xl border border-zinc-850">
-                        <img 
+                        <Image 
                           src={selectedLeave.employeeProfilePhoto || user?.profileImage || '/images/hero-character.png'} 
-                          alt="Profile" 
+                          alt="Profile"
+                          width={48}
+                          height={48}
+                          unoptimized
                           className="w-12 h-12 rounded-full object-cover border border-yellow-500/40"
                         />
                         <div>
@@ -2056,7 +1988,7 @@ export default function EmployeeDashboard() {
                           <div className="pt-2">
                             <span className="text-zinc-500 block mb-1">Admin Remarks</span>
                             <p className="p-2 bg-zinc-900 rounded-lg text-[11px] italic text-zinc-400 border border-zinc-850">
-                              "{selectedLeave.adminRemarks}"
+                              &quot;{selectedLeave.adminRemarks}&quot;
                             </p>
                           </div>
                         )}

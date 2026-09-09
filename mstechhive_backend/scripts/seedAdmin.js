@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
+import connectDB from '../config/database.js';
 
 // Load env vars
 dotenv.config();
@@ -9,7 +10,7 @@ dotenv.config();
 const seedAdmin = async () => {
   try {
     // Connect to database
-    await mongoose.connect(process.env.MONGODB_URI);
+    await connectDB();
     console.log('MongoDB Connected');
 
     const adminEmail = 'admin@mstechhive.com';

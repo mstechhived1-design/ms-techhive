@@ -1,4 +1,11 @@
 import 'dotenv/config';
+import dns from 'dns';
+
+// Ensure IPv4 preference and reliable public DNS resolvers on Windows
+dns.setDefaultResultOrder('ipv4first');
+try {
+  dns.setServers(['8.8.8.8', '1.1.1.1', '8.8.4.4', '1.0.0.1']);
+} catch {}
 import express from "express";
 import http from "http";
 import { Server } from "socket.io";
@@ -16,6 +23,7 @@ import salaryRoutes from './routes/salary.js';
 import advanceRoutes from './routes/advance.js';
 
 import shiftRoutes from './routes/shifts.js';
+import invoiceRoutes from './invoice_system/routes/invoiceRoutes.js';
 import errorHandler from "./middleware/errorHandler.js";
 import logger from "./utils/logger.js";
 import { apiLimiter } from './middleware/rateLimiter.js';
@@ -34,7 +42,9 @@ const checkOrigin = (origin, callback) => {
     process.env.NEXT_PUBLIC_FRONTEND_URL,
     process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
     process.env.VERCEL_BRANCH_URL ? `https://${process.env.VERCEL_BRANCH_URL}` : null,
-    'https://www.mstechhive.com',
+    'https://www.mstechhive.org',
+    'https://mstechhive.org',
+    'https://www.mstechhive.com', // Keeping old ones just in case
     'https://mstechhive.com',
   ].filter(Boolean);
   
@@ -163,6 +173,7 @@ app.use('/api/salary', salaryRoutes);
 app.use('/api/advance', advanceRoutes);
 
 app.use('/api/shifts', shiftRoutes);
+app.use('/api/invoices', invoiceRoutes);
 
 // Root route
 app.get("/", (req, res) => {

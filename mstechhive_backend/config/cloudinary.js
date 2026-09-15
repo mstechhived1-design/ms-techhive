@@ -1,5 +1,4 @@
 import { v2 as cloudinary } from 'cloudinary';
-import { CloudinaryStorage } from 'multer-storage-cloudinary';
 import multer from 'multer';
 
 // Clean env values from accidental quotes or trailing whitespace
@@ -35,22 +34,45 @@ console.log('Cloudinary configuration:', {
   configured: !!(config.cloud_name || config.api_key || process.env.CLOUDINARY_URL),
 });
 
-// Configure storage for images (projects use different folder)
-const storage = new CloudinaryStorage({
-  cloudinary: cloudinary,
-  params: async (req, file) => {
-    // Determine folder based on route or file field name
+// Custom Multer Storage Engine using official Cloudinary SDK upload_stream directly
+// This completely avoids third-party multer-storage-cloudinary signature mismatch bugs forever!
+class CustomCloudinaryStorage {
+  _handleFile(req, file, cb) {
     const folder = req.path?.includes('project') || file.fieldname === 'image' 
       ? 'mstechhive/projects' 
       : 'mstechhive/employees';
-    
-    return {
-      folder: folder,
-      resource_type: 'auto',
-      allowed_formats: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif'],
-    };
-  },
-});
+
+    const uploadStream = cloudinary.uploader.upload_stream(
+      {
+        folder: folder,
+        resource_type: 'auto',
+      },
+      (error, result) => {
+        if (error) {
+          console.error('Cloudinary stream upload error:', error);
+          return cb(error);
+        }
+        cb(null, {
+          path: result.secure_url,
+          filename: result.public_id,
+          size: result.bytes,
+        });
+      }
+    );
+
+    file.stream.pipe(uploadStream);
+  }
+
+  _removeFile(req, file, cb) {
+    if (file.filename) {
+      cloudinary.uploader.destroy(file.filename, (err) => cb(err));
+    } else {
+      cb(null);
+    }
+  }
+}
+
+const storage = new CustomCloudinaryStorage();
 
 // Use memory storage for documents (we'll upload to Cloudinary manually)
 const memoryStorage = multer.memoryStorage();

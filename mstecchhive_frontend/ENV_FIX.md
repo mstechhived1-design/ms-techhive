@@ -15,7 +15,6 @@ Add these variables for **Production**, **Preview**, and **Development**:
 NEXT_PUBLIC_API_URL=https://mstechhive-backend.vercel.app/api
 NEXT_PUBLIC_BACKEND_URL=https://mstechhive-backend.vercel.app
 NEXT_PUBLIC_FRONTEND_URL=https://your-frontend-domain.vercel.app
-NODE_ENV=production
 ```
 
 **Important:**

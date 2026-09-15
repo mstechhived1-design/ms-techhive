@@ -28,7 +28,14 @@ export function getSocketUrl(): string {
 
   // Socket.IO is disabled in production/Vercel environments by default
   // because Vercel serverless functions don't support persistent connections.
-  if (env.isProduction || env.isVercel) {
+  const isNonLocalhost = typeof window !== 'undefined' && !(
+    window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1' ||
+    window.location.hostname.startsWith('192.168.') ||
+    window.location.hostname.startsWith('10.')
+  );
+
+  if (env.isProduction || env.isVercel || isNonLocalhost) {
     return '';
   }
 
@@ -36,7 +43,7 @@ export function getSocketUrl(): string {
   const apiUrl = env.apiUrl;
   
   // Remove /api suffix if present to get base URL
-  let baseUrl = apiUrl.replace(/\/api\/?$/, '');
+  const baseUrl = apiUrl.replace(/\/api\/?$/, '');
   
   // Default to localhost:5001 in development
   if (!baseUrl || baseUrl.trim().length === 0) {

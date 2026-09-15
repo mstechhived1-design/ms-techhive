@@ -30,7 +30,11 @@ const getAllowedOrigins = () => {
     process.env.NEXT_PUBLIC_FRONTEND_URL,
     process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
     process.env.VERCEL_BRANCH_URL ? `https://${process.env.VERCEL_BRANCH_URL}` : null,
-    // Production domains
+    // Production domains (.org and .com, both with and without www)
+    'https://www.mstechive.org',
+    'https://mstechive.org',
+    'https://www.mstechhive.org',
+    'https://mstechhive.org',
     'https://www.mstechhive.com',
     'https://mstechhive.com',
   ].filter(Boolean);
@@ -65,6 +69,13 @@ const corsOptions = {
       // In development, allow localhost and local network IP patterns
       if (origin.includes('localhost') || origin.includes('127.0.0.1') || origin.startsWith('http://192.168.') || origin.startsWith('http://10.') || /^http:\/\/172\.(1[6-9]|2[0-9]|3[0-1])\./.test(origin)) {
         callback(null, true);
+      } else if (
+        origin.includes('mstechive.org') ||
+        origin.includes('mstechhive.org') ||
+        origin.includes('.vercel.app')
+      ) {
+        // Also allow production domain testing in non-production environment mode
+        callback(null, true);
       } else {
         logger.warn(`CORS blocked origin in development: ${origin}`);
         callback(new Error('Not allowed by CORS'));
@@ -73,10 +84,9 @@ const corsOptions = {
       // In production, allow Vercel preview URLs and production domains
       if (origin.includes('.vercel.app') || 
           origin.includes('.vercel.sh') ||
-          origin === 'https://www.mstechhive.com' ||
-          origin === 'https://mstechhive.com' ||
-          origin.startsWith('https://www.mstechhive.com') ||
-          origin.startsWith('https://mstechhive.com')) {
+          origin.includes('mstechive.org') ||
+          origin.includes('mstechhive.org') ||
+          origin.includes('mstechhive.com')) {
         logger.info(`Allowing origin: ${origin}`);
         callback(null, true);
       } else {

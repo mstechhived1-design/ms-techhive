@@ -42,6 +42,8 @@ const checkOrigin = (origin, callback) => {
     process.env.NEXT_PUBLIC_FRONTEND_URL,
     process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
     process.env.VERCEL_BRANCH_URL ? `https://${process.env.VERCEL_BRANCH_URL}` : null,
+    'https://www.mstechive.org',
+    'https://mstechive.org',
     'https://www.mstechhive.org',
     'https://mstechhive.org',
     'https://www.mstechhive.com', // Keeping old ones just in case

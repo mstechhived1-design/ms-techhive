@@ -143,8 +143,12 @@ export const env = {
   
   // Environment
   nodeEnv: getEnv('NODE_ENV', 'development'),
-  isDevelopment: getEnv('NODE_ENV', 'development') === 'development',
-  isProduction: getEnv('NODE_ENV', 'development') === 'production',
+  isDevelopment: typeof window !== 'undefined'
+    ? (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname.startsWith('192.168.') || window.location.hostname.startsWith('10.'))
+    : getEnv('NODE_ENV', 'development') === 'development',
+  isProduction: typeof window !== 'undefined'
+    ? !(window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname.startsWith('192.168.') || window.location.hostname.startsWith('10.'))
+    : getEnv('NODE_ENV', 'development') === 'production',
   isVercel: typeof process !== 'undefined' && !!process.env.VERCEL,
   
   // Socket.IO (if needed)

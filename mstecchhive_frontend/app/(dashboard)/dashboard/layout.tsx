@@ -22,7 +22,8 @@ import {
   Package,
   Building2,
   Activity,
-  Clock
+  Clock,
+  Receipt
 } from 'lucide-react';
 import Image from 'next/image';
 import { Input } from '@/components/ui/Input';
@@ -39,6 +40,7 @@ const navItems = [
   { href: '/dashboard/applications', label: 'Applications', icon: FileText },
   { href: '/dashboard/projects', label: 'Projects', icon: Sparkles },
   { href: '/dashboard/products', label: 'Products', icon: Package },
+  { href: '/invoice-generator', label: 'Invoice Generator', icon: Receipt },
   { href: '/dashboard/contact', label: 'Contact', icon: Mail },
   { href: '/dashboard/employees', label: 'Employees', icon: Users },
   { href: '/dashboard/departments', label: 'Departments', icon: Building2 },

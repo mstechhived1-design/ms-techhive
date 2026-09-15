@@ -2,11 +2,18 @@ import { v2 as cloudinary } from 'cloudinary';
 import { CloudinaryStorage } from 'multer-storage-cloudinary';
 import multer from 'multer';
 
+// Clean env values from accidental quotes or trailing whitespace
+const cleanEnv = (val) => val ? String(val).trim().replace(/^["']|["']$/g, '') : undefined;
+
+const cloudName = cleanEnv(process.env.CLOUDINARY_CLOUD_NAME || process.env.CLOUDINARY_NAME);
+const apiKey = cleanEnv(process.env.CLOUDINARY_API_KEY);
+const apiSecret = cleanEnv(process.env.CLOUDINARY_API_SECRET);
+
 // Configure Cloudinary
 cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME || process.env.CLOUDINARY_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
+  cloud_name: cloudName,
+  api_key: apiKey,
+  api_secret: apiSecret,
   secure: true
 });
 

@@ -5,17 +5,25 @@ import multer from 'multer';
 // Clean env values from accidental quotes or trailing whitespace
 const cleanEnv = (val) => val ? String(val).trim().replace(/^["']|["']$/g, '') : undefined;
 
+const cloudinaryUrl = cleanEnv(process.env.CLOUDINARY_URL);
 const cloudName = cleanEnv(process.env.CLOUDINARY_CLOUD_NAME || process.env.CLOUDINARY_NAME);
 const apiKey = cleanEnv(process.env.CLOUDINARY_API_KEY);
 const apiSecret = cleanEnv(process.env.CLOUDINARY_API_SECRET);
 
-// Configure Cloudinary
-cloudinary.config({
-  cloud_name: cloudName,
-  api_key: apiKey,
-  api_secret: apiSecret,
-  secure: true
-});
+// Configure Cloudinary (prioritize CLOUDINARY_URL if provided, else use discrete credentials)
+if (cloudinaryUrl) {
+  cloudinary.config({
+    cloudinary_url: cloudinaryUrl,
+    secure: true
+  });
+} else {
+  cloudinary.config({
+    cloud_name: cloudName,
+    api_key: apiKey,
+    api_secret: apiSecret,
+    secure: true
+  });
+}
 
 // Verify Cloudinary is configured
 const config = cloudinary.config();
@@ -39,14 +47,7 @@ const storage = new CloudinaryStorage({
     return {
       folder: folder,
       resource_type: 'auto',
-      transformation: [
-        {
-          width: 1200,
-          height: 1200,
-          crop: 'limit',
-          quality: 'auto',
-        },
-      ],
+      allowed_formats: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif'],
     };
   },
 });
